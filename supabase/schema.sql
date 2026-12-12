@@ -152,8 +152,6 @@ drop policy if exists "Public can view active services" on public.services;
 create policy "Public can view active services" on public.services for select to anon,authenticated using(active=true or public.is_shop_member(shop_id));
 drop policy if exists "Members manage services" on public.services;
 create policy "Members manage services" on public.services for all to authenticated using(public.is_shop_member(shop_id)) with check(public.is_shop_member(shop_id));
-drop policy if exists "Public can create bookings" on public.appointments;
-create policy "Public can create bookings" on public.appointments for insert to anon,authenticated with check(status='waiting' and booked_by='customer' and exists(select 1 from public.shops s where s.id=shop_id and s.bookings_open));
 drop policy if exists "Members view appointments" on public.appointments;
 create policy "Members view appointments" on public.appointments for select to authenticated using(public.is_shop_member(shop_id));
 drop policy if exists "Members manage appointments" on public.appointments;
@@ -169,7 +167,7 @@ select a.id,a.shop_id,a.ticket_number,a.chair_id,a.barber_name,a.service_summary
 from public.appointments a where a.status in ('waiting','called','serving');
 grant select on public.public_queue to anon,authenticated;
 grant select on public.shops,public.chairs,public.services to anon,authenticated;
-grant insert on public.appointments to anon,authenticated;
+grant insert on public.appointments to authenticated;
 grant select,update,insert on public.appointments to authenticated;
 grant usage on schema public to anon,authenticated;
 
