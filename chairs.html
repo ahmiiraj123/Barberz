@@ -30,7 +30,37 @@ body{font:14px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFo
 .nav a.active,.nav button.active{background:#fff!important;color:var(--ink)!important;box-shadow:0 2px 6px #00000008!important}
 @media(max-width:580px){.topbar{flex-direction:row!important;align-items:center!important;gap:8px!important}.brand{min-width:0!important}.brand h1{font-size:19px!important}.brand p{font-size:11px!important}.top-actions{flex-shrink:0!important}.top-actions .btn{padding:9px 10px!important;font-size:12px!important}.nav{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:4px!important}.nav a,.nav button{padding:9px 4px!important;font-size:11px!important;min-height:42px!important}}
 
-</style></head><body><div class="shell">
+</style><style id="barberz-shared-navigation">
+/* One consistent page switcher across all Barberz admin pages */
+nav.nav[aria-label="Admin navigation"]{
+  width:100%!important;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  align-items:stretch!important;gap:6px!important;background:#e9eae4!important;padding:5px!important;
+  border-radius:13px!important;margin:0 0 24px!important;box-sizing:border-box!important;
+}
+nav.nav[aria-label="Admin navigation"] a,
+nav.nav[aria-label="Admin navigation"] button{
+  appearance:none!important;min-width:0!important;width:100%!important;min-height:42px!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  text-align:center!important;padding:10px 8px!important;margin:0!important;
+  border:0!important;border-radius:9px!important;background:transparent!important;
+  color:#64685f!important;font-family:inherit!important;font-size:13px!important;
+  font-weight:650!important;line-height:1.2!important;text-decoration:none!important;
+  white-space:normal!important;box-sizing:border-box!important;cursor:pointer!important;
+}
+nav.nav[aria-label="Admin navigation"] a.active,
+nav.nav[aria-label="Admin navigation"] button.active{
+  background:#fff!important;color:var(--ink,#181a17)!important;
+  box-shadow:0 2px 6px #00000008!important;
+}
+@media(max-width:580px){
+  nav.nav[aria-label="Admin navigation"]{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:4px!important}
+  nav.nav[aria-label="Admin navigation"] a,
+  nav.nav[aria-label="Admin navigation"] button{padding:9px 4px!important;font-size:11px!important;min-height:42px!important}
+  .topbar{flex-direction:row!important;align-items:center!important;justify-content:space-between!important;gap:8px!important}
+  .top-actions{display:flex!important;align-items:center!important;justify-content:flex-end!important;flex-shrink:0!important;flex-wrap:nowrap!important}
+}
+</style>
+</head><body><div class="shell">
 <header class="topbar"><div class="brand"><div class="logo">B.</div><div><h1>barberz<span style="color:#8eaa35">.</span></h1><p>Private shop management</p></div></div><div class="top-actions"><button id="authToggle" class="btn btn-light">Sign in</button></div></header>
 <nav class="nav" aria-label="Admin navigation"><a href="admin.html">Admin dashboard</a><button type="button" class="active">Chair control</button><a href="users.html">Users &amp; loyalty</a></nav>
 
