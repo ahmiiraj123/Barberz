@@ -171,7 +171,7 @@ grant insert on public.appointments to authenticated;
 grant select,update,insert on public.appointments to authenticated;
 grant usage on schema public to anon,authenticated;
 
-insert into public.shops(name,slug) values('Barberz Demo Shop','barberz') on conflict(slug) do nothing;
+insert into public.shops(name,slug) values('Barberz Studio','barberz') on conflict(slug) do nothing;
 insert into public.shop_ticket_counters(shop_id,next_ticket) select id,1 from public.shops where slug='barberz' on conflict(shop_id) do nothing;
 insert into public.chairs(shop_id,chair_number,barber_name,status)
 select s.id,v.chair_number,v.barber_name,'idle' from public.shops s
