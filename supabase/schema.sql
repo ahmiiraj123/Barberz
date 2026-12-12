@@ -183,6 +183,18 @@ cross join(values('Standard haircut','Classic haircut',1500,20),('Skin fade','Fa
 where s.slug='barberz' and not exists(select 1 from public.services x where x.shop_id=s.id and x.name=v.name);
 
 
+-- Customer lookup: ticket number alone loads booking status/details; phone remains required for edits/cancellation.
+create or replace function public.customer_booking_details_by_ticket(target_ticket integer)
+returns table(appointment_id uuid, ticket_number integer, customer_name text, customer_phone text, chair_id uuid, barber_name text, service_ids uuid[], service_summary text, total_price_pence integer, estimated_duration_minutes integer, status text, created_at timestamptz, called_at timestamptz, started_at timestamptz, completed_at timestamptz)
+language sql security definer set search_path=public as $
+  select a.id,a.ticket_number,a.customer_name,''::text,a.chair_id,a.barber_name,a.service_ids,a.service_summary,a.total_price_pence,a.estimated_duration_minutes,a.status,a.created_at,a.called_at,a.started_at,a.completed_at
+  from public.appointments a join public.shops s on s.id=a.shop_id
+  where s.slug='barberz' and a.ticket_number=target_ticket
+  limit 1;
+$;
+revoke all on function public.customer_booking_details_by_ticket(integer) from public;
+grant execute on function public.customer_booking_details_by_ticket(integer) to anon,authenticated;
+
 -- Customer self-service: booking access is verified with the phone number used at booking.
 create or replace function public.customer_booking_details(target_ticket integer, target_phone text)
 returns table(appointment_id uuid, ticket_number integer, customer_name text, customer_phone text, chair_id uuid, barber_name text, service_ids uuid[], service_summary text, total_price_pence integer, estimated_duration_minutes integer, status text, created_at timestamptz, called_at timestamptz, started_at timestamptz, completed_at timestamptz)
