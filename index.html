@@ -38,7 +38,7 @@ function adminLoginView(){return '<div class="pagehead"><div><div class="eyebrow
 function fromDbChair(c){return {id:c.id,number:c.chair_number,barber:c.barber_name||('Barber '+c.chair_number),status:c.status||'idle'}}
 function fromDbService(s){return {id:s.id,name:s.name,minutes:s.duration_minutes,price:s.price_pence/100}}
 function fromDbBooking(b,privateData){return {id:b.id,number:b.ticket_number,name:privateData?(b.customer_name||('Customer '+b.ticket_number)):('Customer '+b.ticket_number),phone:privateData?(b.customer_phone||''):'',services:b.service_ids||[],chairId:b.chair_id||null,status:b.status==='no_show'?'noshow':b.status,createdAt:Date.parse(b.created_at)||Date.now(),calledAt:b.called_at?Date.parse(b.called_at):null,startedAt:b.started_at?Date.parse(b.started_at):null,completedAt:b.completed_at?Date.parse(b.completed_at):null}}
-async function loadCloud(){cloudLoading=true;try{
+async function loadCloud(){const previousStatuses=new Map((state.bookings||[]).map(b=>[b.id,b.status]));cloudLoading=true;try{
  const shopRes=await db.from('shops').select('id,name,bookings_open').eq('slug','barberz').single();if(shopRes.error)throw shopRes.error;
  shopId=shopRes.data.id;state.shopName=shopRes.data.name;state.bookingsOpen=shopRes.data.bookings_open;
  const [chairRes,serviceRes,sessionRes]=await Promise.all([db.from('chairs').select('*').eq('shop_id',shopId).order('chair_number'),db.from('services').select('*').eq('shop_id',shopId).eq('active',true).order('created_at'),db.auth.getSession()]);
@@ -48,7 +48,7 @@ async function loadCloud(){cloudLoading=true;try{
  state.chairs=(chairRes.data||[]).map(fromDbChair);state.services=(serviceRes.data||[]).map(fromDbService);
  if(isAdmin){const ap=await db.from('appointments').select('*').eq('shop_id',shopId).order('ticket_number');if(ap.error)throw ap.error;state.bookings=(ap.data||[]).map(b=>fromDbBooking(b,true))}
  else {const q=await db.from('public_queue').select('*').eq('shop_id',shopId).order('ticket_number');if(q.error)throw q.error;state.bookings=(q.data||[]).map(b=>fromDbBooking(b,false))}
- state.nextNumber=Math.max(1,...state.bookings.map(b=>b.number+1));cloudError='';
+ state.nextNumber=Math.max(1,...state.bookings.map(b=>b.number+1));if(!isAdmin){const called=state.bookings.find(b=>b.status==='called'&&previousStatuses.get(b.id)==='waiting');if(called)toast(ticket(called)+' is next — please get ready')}cloudError='';
  }catch(e){cloudError=e.message||'Unable to load cloud data';console.error(e)}finally{cloudLoading=false;render()}}
 async function syncAdminState(){if(!isAdmin||!shopId)return;
  const chairRows=state.chairs.map(c=>({id:c.id,shop_id:shopId,chair_number:c.number,barber_name:c.barber,status:c.status}));
