@@ -80,11 +80,11 @@ function addChair(){modal('Add a chair','<form id="chairForm"><div class="field"
 function addService(existing){const s=existing?service(existing):null;modal(s?'Edit service':'Add service','<form id="serviceForm"><div class="field"><label>Service name</label><input name="name" required value="'+esc(s?.name||'')+'" placeholder="e.g. Beard shaping"></div><div class="form-grid"><div class="field"><label>Duration (minutes)</label><input name="minutes" type="number" min="5" value="'+(s?.minutes||20)+'" required></div><div class="field"><label>Price (£)</label><input name="price" type="number" min="0" step=".50" value="'+(s?.price??15)+'" required></div></div><button class="btn btn-dark" style="width:100%;margin-top:15px">'+(s?'Save changes':'Add service')+'</button>'+(s?'<button type="button" class="btn btn-danger" id="deleteService" style="width:100%;margin-top:8px">Delete service</button>':'')+'</form>');$('#serviceForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target),v={name:String(f.get('name')).trim(),minutes:Number(f.get('minutes')),price:Number(f.get('price'))};if(s)Object.assign(s,v);else state.services.push({id:crypto.randomUUID(),...v});save();closeModal();toast('Service saved')};if(s)$('#deleteService').onclick=()=>{state.services=state.services.filter(x=>x.id!==s.id);state.bookings.forEach(b=>b.services=b.services.filter(id=>id!==s.id));save();closeModal();toast('Service deleted')}}
 function bill(id){const b=state.bookings.find(x=>x.id===id);if(!b)return;modal('Bill · '+ticket(b),'<div style="display:flex;justify-content:space-between;margin-bottom:15px"><div><strong>'+esc(b.name)+'</strong><div class="muted" style="font-size:12px">'+(state.chairs.find(c=>c.id===b.chairId)?.barber||'Any barber')+'</div></div>'+badge(b.status)+'</div><div class="service-list">'+b.services.map(id=>service(id)).filter(Boolean).map(s=>'<div class="service"><div><strong>'+esc(s.name)+'</strong><small>'+s.minutes+' min</small></div><b>'+money(s.price)+'</b></div>').join('')+'</div><div style="display:flex;justify-content:space-between;font-size:18px;font-weight:850;padding:17px 3px"><span>Total</span><span>'+money(price(b))+'</span></div><button class="btn btn-dark" id="printBill" style="width:100%;margin-top:14px">Print bill</button>');$('#printBill').onclick=()=>window.print()}
 let lookupPhoneValue='';
+function lookupTicketNumber(){const v=$('#lookupTicket')?.value.trim()||'',digits=v.replace(/[^0-9]/g,'');const n=Number(digits);return Number.isSafeInteger(n)&&n>0?n:null}
 async function lookup(){
- const ticketInput=$('#lookupTicket')?.value.trim()||'',raw=ticketInput.replace(/[^0-9]/g,''),phone=($('#lookupPhone')?.value||'').trim(),root=$('#lookupResult');
+ const ticketNumber=lookupTicketNumber(),phone=($('#lookupPhone')?.value||'').trim(),root=$('#lookupResult');
  if(!root)return;
- if(!raw||!phone){root.innerHTML='<p class="muted">Enter your booking number (for example B004) and the phone number used when booking.</p>';return}
- const ticketNumber=Number(raw);if(!Number.isSafeInteger(ticketNumber)||ticketNumber<1){root.innerHTML='<p class="muted">Enter a valid booking number, for example B004.</p>';return}
+ if(!ticketNumber||!phone){root.innerHTML='<p class="muted">Enter your booking number (for example B004) and the phone number used when booking.</p>';return}
  lookupPhoneValue=phone;root.innerHTML='<p class="muted">Loading your booking…</p>';
  try{
  const result=await db.rpc('customer_booking_details',{target_ticket:ticketNumber,target_phone:phone});
@@ -97,8 +97,9 @@ async function lookup(){
  }catch(error){console.error('Booking lookup error:',error);root.innerHTML='<p class="muted">Unable to load your booking. Please check your connection and try again.</p>'}
 }
 function editMyBooking(){
- const raw=$('#lookupTicket')?.value.trim().replace(/^B/i,'').replace(/^0+/,''),phone=lookupPhoneValue;
- db.rpc('customer_booking_details',{target_ticket:Number(raw),target_phone:phone}).then(r=>{
+ const raw=lookupTicketNumber(),phone=lookupPhoneValue;
+ if(!raw||!phone){toast('Load your booking again first');return}
+ db.rpc('customer_booking_details',{target_ticket:raw,target_phone:phone}).then(r=>{
   const b=r.data?.[0];if(!b){toast('Reload your booking first');return}
   modal('Edit booking · B'+String(b.ticket_number).padStart(3,'0'),'<form id="editMyForm"><div class="field"><label>Services</label><div class="check-services">'+state.services.map(s=>'<label class="check-service"><input type="checkbox" name="services" value="'+s.id+'" '+((b.service_ids||[]).includes(s.id)?'checked':'')+'><span><strong>'+esc(s.name)+'</strong><br><small>'+s.minutes+' min</small></span><b>'+money(s.price)+'</b></label>').join('')+'</div></div><div class="field"><label>Preferred barber</label><select name="chair"><option value="">Any available barber</option>'+state.chairs.filter(c=>c.status!=='unavailable').map(c=>'<option value="'+c.id+'" '+(c.id===b.chair_id?'selected':'')+'>Chair '+c.number+' · '+esc(c.barber)+'</option>').join('')+'</select></div><button class="btn btn-dark" style="width:100%">Save booking changes</button></form>');
   $('#editMyForm').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),ids=fd.getAll('services');if(!ids.length){toast('Choose at least one service');return}
@@ -108,7 +109,7 @@ function editMyBooking(){
  });
 }
 async function cancelMyBooking(){
- const raw=$('#lookupTicket')?.value.trim().replace(/^B/i,'').replace(/^0+/,''),r=await db.rpc('cancel_public_booking',{target_ticket:Number(raw),target_phone:lookupPhoneValue});
+ const raw=lookupTicketNumber();if(!raw||!lookupPhoneValue){toast('Load your booking again first');return}const r=await db.rpc('cancel_public_booking',{target_ticket:raw,target_phone:lookupPhoneValue});
  if(r.error){toast(r.error.message);return}await loadCloud();const ti=$('#lookupTicket');if(ti)ti.value=raw;const pi=$('#lookupPhone');if(pi)pi.value=lookupPhoneValue;await lookup();toast('Booking cancelled');
 }
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;if(t.id==='customerBook')openBooking(true);if(t.id==='lookupBtn')lookup();if(t.id==='editMyBooking')editMyBooking();if(t.id==='cancelMyBooking')cancelMyBooking()});
