@@ -40,14 +40,15 @@ function fromDbService(s){return {id:s.id,name:s.name,minutes:s.duration_minutes
 function fromDbBooking(b,privateData){return {id:b.id,number:b.ticket_number,name:privateData?(b.customer_name||('Customer '+b.ticket_number)):('Customer '+b.ticket_number),phone:privateData?(b.customer_phone||''):'',services:b.service_ids||[],chairId:b.chair_id||null,status:b.status==='no_show'?'noshow':b.status,createdAt:Date.parse(b.created_at)||Date.now(),calledAt:b.called_at?Date.parse(b.called_at):null,startedAt:b.started_at?Date.parse(b.started_at):null,completedAt:b.completed_at?Date.parse(b.completed_at):null,totalPrice:privateData&&Number.isFinite(b.total_price_pence)?b.total_price_pence/100:undefined,bookedBy:b.booked_by||'customer'}}
 async function loadCloud(){if(cloudLoading)return;const previousStatuses=new Map((state.bookings||[]).map(b=>[b.id,b.status]));cloudLoading=true;try{
  const shopRes=await db.from('shops').select('id,name,bookings_open').eq('slug','barberz').single();if(shopRes.error)throw shopRes.error;
- shopId=shopRes.data.id;state.shopName=shopRes.data.name;state.bookingsOpen=shopRes.data.bookings_open;
- const [chairRes,serviceRes,sessionRes]=await Promise.all([db.from('chairs').select('*').eq('shop_id',shopId).order('chair_number'),db.from('services').select('*').eq('shop_id',shopId).eq('active',true).order('created_at'),db.auth.getSession()]);
+ const nextShopId=shopRes.data.id;
+ const [chairRes,serviceRes,sessionRes]=await Promise.all([db.from('chairs').select('*').eq('shop_id',nextShopId).order('chair_number'),db.from('services').select('*').eq('shop_id',nextShopId).eq('active',true).order('created_at'),db.auth.getSession()]);
  if(chairRes.error)throw chairRes.error;if(serviceRes.error)throw serviceRes.error;
- authUser=sessionRes.data.session?.user||null;isAdmin=false;
- if(authUser){let mem=await db.from('shop_members').select('role').eq('shop_id',shopId).eq('user_id',authUser.id).maybeSingle();if(!mem.data){await db.rpc('claim_first_admin',{target_shop:shopId});mem=await db.from('shop_members').select('role').eq('shop_id',shopId).eq('user_id',authUser.id).maybeSingle()}isAdmin=!!mem.data}
- state.chairs=(chairRes.data||[]).map(fromDbChair);state.services=(serviceRes.data||[]).map(fromDbService);
- if(isAdmin){const ap=await db.from('appointments').select('*').eq('shop_id',shopId).order('ticket_number');if(ap.error)throw ap.error;state.bookings=(ap.data||[]).map(b=>fromDbBooking(b,true))}
- else {const q=await db.from('public_queue').select('*').eq('shop_id',shopId).order('ticket_number');if(q.error)throw q.error;state.bookings=(q.data||[]).map(b=>fromDbBooking(b,false))}
+ const nextAuthUser=sessionRes.data.session?.user||null;let nextIsAdmin=false;
+ if(nextAuthUser){let mem=await db.from('shop_members').select('role').eq('shop_id',nextShopId).eq('user_id',nextAuthUser.id).maybeSingle();if(!mem.data){await db.rpc('claim_first_admin',{target_shop:nextShopId});mem=await db.from('shop_members').select('role').eq('shop_id',nextShopId).eq('user_id',nextAuthUser.id).maybeSingle()}nextIsAdmin=!!mem.data}
+ const nextChairs=(chairRes.data||[]).map(fromDbChair),nextServices=(serviceRes.data||[]).map(fromDbService);let nextBookings=[];
+ if(nextIsAdmin){const ap=await db.from('appointments').select('*').eq('shop_id',nextShopId).order('ticket_number');if(ap.error)throw ap.error;nextBookings=(ap.data||[]).map(b=>fromDbBooking(b,true))}
+ else {const q=await db.from('public_queue').select('*').eq('shop_id',nextShopId).order('ticket_number');if(q.error)throw q.error;nextBookings=(q.data||[]).map(b=>fromDbBooking(b,false))}
+ shopId=nextShopId;state.shopName=shopRes.data.name;state.bookingsOpen=shopRes.data.bookings_open;authUser=nextAuthUser;isAdmin=nextIsAdmin;state.chairs=nextChairs;state.services=nextServices;state.bookings=nextBookings;
  state.nextNumber=Math.max(1,...state.bookings.map(b=>b.number+1));if(!isAdmin){const called=state.bookings.find(b=>b.status==='called'&&previousStatuses.get(b.id)==='waiting');if(called)toast(ticket(called)+' is next — please get ready')}cloudError='';
  }catch(e){cloudError=e.message||'Unable to load cloud data';console.error(e)}finally{cloudLoading=false;render()}}
 async function syncAdminState(){if(!isAdmin||!shopId||syncBusy)return;syncBusy=true;try{
