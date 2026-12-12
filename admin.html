@@ -54,8 +54,14 @@ async function syncAdminState(){if(!isAdmin||!shopId)return;
  const chairRows=state.chairs.map(c=>({id:c.id,shop_id:shopId,chair_number:c.number,barber_name:c.barber,status:c.status}));
  const serviceRows=state.services.map(s=>({id:s.id,shop_id:shopId,name:s.name,description:'',price_pence:Math.round(s.price*100),duration_minutes:s.minutes,active:true}));
  const aRows=state.bookings.map(b=>({id:b.id,shop_id:shopId,ticket_number:b.number,customer_name:b.name,customer_phone:b.phone||'',chair_id:b.chairId||null,barber_name:state.chairs.find(c=>c.id===b.chairId)?.barber||'',service_ids:b.services||[],service_summary:(b.services||[]).map(id=>service(id)?.name).filter(Boolean).join(', '),total_price_pence:Math.round(price(b)*100),estimated_duration_minutes:duration(b),status:b.status==='noshow'?'no_show':b.status,booked_by:b.bookedBy||'admin',created_at:new Date(b.createdAt||Date.now()).toISOString(),called_at:b.calledAt?new Date(b.calledAt).toISOString():null,started_at:b.startedAt?new Date(b.startedAt).toISOString():null,completed_at:b.completedAt?new Date(b.completedAt).toISOString():null}));
- const [c,s,a,shop]=await Promise.all([db.from('chairs').upsert(chairRows,{onConflict:'id'}),db.from('services').upsert(serviceRows,{onConflict:'id'}),db.from('appointments').upsert(aRows,{onConflict:'id'}),db.from('shops').update({bookings_open:state.bookingsOpen,name:state.shopName}).eq('id',shopId)]);
- for(const r of [c,s,a,shop])if(r.error)throw r.error;
+ const existingAppointments=await db.from('appointments').select('id').eq('shop_id',shopId);if(existingAppointments.error)throw existingAppointments.error;
+ const existingAppointmentIds=new Set((existingAppointments.data||[]).map(x=>x.id));
+ const appointmentUpdates=aRows.filter(row=>existingAppointmentIds.has(row.id));
+ const appointmentInserts=aRows.filter(row=>!existingAppointmentIds.has(row.id));
+ const [c,s,shop]=await Promise.all([db.from('chairs').upsert(chairRows,{onConflict:'id'}),db.from('services').upsert(serviceRows,{onConflict:'id'}),db.from('shops').update({bookings_open:state.bookingsOpen,name:state.shopName}).eq('id',shopId)]);
+ for(const r of [c,s,shop])if(r.error)throw r.error;
+ for(const row of appointmentUpdates){const {id,...values}=row;const updated=await db.from('appointments').update(values).eq('id',id).eq('shop_id',shopId);if(updated.error)throw updated.error}
+ if(appointmentInserts.length){const inserted=await db.from('appointments').insert(appointmentInserts);if(inserted.error)throw inserted.error}
  const allServices=await db.from('services').select('id,active').eq('shop_id',shopId);if(allServices.error)throw allServices.error;const liveIds=new Set(state.services.map(x=>x.id));const toDisable=(allServices.data||[]).filter(x=>x.active&&!liveIds.has(x.id)).map(x=>x.id);if(toDisable.length){const disabled=await db.from('services').update({active:false}).in('id',toDisable);if(disabled.error)throw disabled.error}
  const fresh=await db.from('appointments').select('*').eq('shop_id',shopId).order('ticket_number');if(!fresh.error){state.bookings=fresh.data.map(b=>fromDbBooking(b,true));state.nextNumber=Math.max(1,...state.bookings.map(b=>b.number+1));localStorage.setItem(KEY,JSON.stringify(state));render()}
 }
