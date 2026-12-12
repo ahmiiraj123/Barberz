@@ -122,7 +122,7 @@ begin
   if total_pence is null or (select count(*) from public.services where shop_id=target_shop and active=true and id=any(selected_services))<>cardinality(selected_services) then
     raise exception 'One or more selected services are unavailable';
   end if;
-  if preferred_chair is not null and not exists(select 1 from public.appointments where chair_id=preferred_chair and status='serving') then new_status:='called'; end if;
+  if preferred_chair is not null and not exists(select 1 from public.appointments where chair_id=preferred_chair and status in ('waiting','called','serving')) then new_status:='called'; end if;
   insert into public.appointments(shop_id,ticket_number,customer_name,customer_phone,chair_id,barber_name,service_ids,service_summary,total_price_pence,estimated_duration_minutes,status,booked_by)
   values(target_shop,1,trim(customer),coalesce(phone,''),preferred_chair,coalesce(chosen_barber,''),selected_services,summaries,total_pence,greatest(total_minutes,5),new_status,'customer')
   returning id,ticket_number into new_id,assigned_ticket;
