@@ -181,3 +181,82 @@ insert into public.services(shop_id,name,description,price_pence,duration_minute
 select s.id,v.name,v.description,v.price_pence,v.duration_minutes from public.shops s
 cross join(values('Standard haircut','Classic haircut',1500,20),('Skin fade','Fade haircut',2000,30),('Beard trim','Beard tidy and shape',1000,15),('Haircut + beard','Haircut and beard trim',2500,35)) as v(name,description,price_pence,duration_minutes)
 where s.slug='barberz' and not exists(select 1 from public.services x where x.shop_id=s.id and x.name=v.name);
+
+
+-- Customer self-service: booking access is verified with the phone number used at booking.
+create or replace function public.customer_booking_details(target_ticket integer, target_phone text)
+returns table(appointment_id uuid, ticket_number integer, customer_name text, customer_phone text, chair_id uuid, barber_name text, service_ids uuid[], service_summary text, total_price_pence integer, estimated_duration_minutes integer, status text, created_at timestamptz, called_at timestamptz, started_at timestamptz, completed_at timestamptz)
+language plpgsql security definer set search_path=public as $$
+begin
+  return query
+  select a.id,a.ticket_number,a.customer_name,a.customer_phone,a.chair_id,a.barber_name,a.service_ids,a.service_summary,a.total_price_pence,a.estimated_duration_minutes,a.status,a.created_at,a.called_at,a.started_at,a.completed_at
+  from public.appointments a join public.shops s on s.id=a.shop_id
+  where s.slug='barberz' and a.ticket_number=target_ticket
+    and regexp_replace(coalesce(a.customer_phone,''),'[^0-9]','','g') = regexp_replace(coalesce(target_phone,''),'[^0-9]','','g')
+    and length(regexp_replace(coalesce(target_phone,''),'[^0-9]','','g')) >= 7;
+end; $$;
+revoke all on function public.customer_booking_details(integer,text) from public;
+grant execute on function public.customer_booking_details(integer,text) to anon,authenticated;
+
+create or replace function public.update_public_booking(target_ticket integer, target_phone text, selected_services uuid[], preferred_chair uuid default null)
+returns table(appointment_id uuid, assigned_ticket integer)
+language plpgsql security definer set search_path=public as $$
+declare a public.appointments%rowtype; total_pence integer; total_minutes integer; summaries text; chosen_barber text;
+begin
+  if selected_services is null or cardinality(selected_services)=0 then raise exception 'Choose at least one service'; end if;
+  select ap.* into a from public.appointments ap join public.shops s on s.id=ap.shop_id
+  where s.slug='barberz' and ap.ticket_number=target_ticket
+    and regexp_replace(coalesce(ap.customer_phone,''),'[^0-9]','','g')=regexp_replace(coalesce(target_phone,''),'[^0-9]','','g')
+    and length(regexp_replace(coalesce(target_phone,''),'[^0-9]','','g'))>=7
+  for update;
+  if not found then raise exception 'Booking not found. Check your ticket number and phone number.'; end if;
+  if a.status not in ('waiting','called') then raise exception 'This booking can no longer be edited'; end if;
+  if preferred_chair is not null then
+    select barber_name into chosen_barber from public.chairs where id=preferred_chair and shop_id=a.shop_id and status<>'unavailable';
+    if not found then raise exception 'Selected barber is unavailable'; end if;
+  else
+    select c.id,c.barber_name into preferred_chair,chosen_barber from public.chairs c
+    left join public.appointments x on x.chair_id=c.id and x.status in ('waiting','called','serving')
+    where c.shop_id=a.shop_id and c.status<>'unavailable'
+    group by c.id,c.chair_number,c.barber_name order by count(x.id),c.chair_number limit 1;
+  end if;
+  select sum(price_pence),sum(duration_minutes),string_agg(name,', ' order by name)
+  into total_pence,total_minutes,summaries from public.services
+  where shop_id=a.shop_id and active=true and id=any(selected_services);
+  if total_pence is null or (select count(*) from public.services where shop_id=a.shop_id and active=true and id=any(selected_services))<>cardinality(selected_services) then
+    raise exception 'One or more selected services are unavailable';
+  end if;
+  update public.appointments set chair_id=preferred_chair,barber_name=coalesce(chosen_barber,''),service_ids=selected_services,
+    service_summary=summaries,total_price_pence=total_pence,estimated_duration_minutes=greatest(total_minutes,5),
+    status=case when exists(select 1 from public.appointments x where x.chair_id=preferred_chair and x.id<>a.id and x.status in ('waiting','called','serving')) then 'waiting' else 'called' end,
+    called_at=case when exists(select 1 from public.appointments x where x.chair_id=preferred_chair and x.id<>a.id and x.status in ('waiting','called','serving')) then null else now() end
+  where id=a.id returning id,ticket_number into appointment_id,assigned_ticket;
+  return next;
+end; $$;
+revoke all on function public.update_public_booking(integer,text,uuid[],uuid) from public;
+grant execute on function public.update_public_booking(integer,text,uuid[],uuid) to anon,authenticated;
+
+create or replace function public.cancel_public_booking(target_ticket integer, target_phone text)
+returns boolean language plpgsql security definer set search_path=public as $$
+declare n integer;
+begin
+  update public.appointments a set status='cancelled'
+  from public.shops s
+  where s.id=a.shop_id and s.slug='barberz' and a.ticket_number=target_ticket
+    and regexp_replace(coalesce(a.customer_phone,''),'[^0-9]','','g')=regexp_replace(coalesce(target_phone,''),'[^0-9]','','g')
+    and length(regexp_replace(coalesce(target_phone,''),'[^0-9]','','g'))>=7
+    and a.status in ('waiting','called');
+  get diagnostics n = row_count;
+  if n=0 then raise exception 'Booking not found or can no longer be cancelled'; end if;
+  return true;
+end; $$;
+revoke all on function public.cancel_public_booking(integer,text) from public;
+grant execute on function public.cancel_public_booking(integer,text) to anon,authenticated;
+
+-- Realtime refresh for chair, appointment, service and shop changes.
+do $$ begin
+ if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='appointments') then alter publication supabase_realtime add table public.appointments; end if;
+ if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='chairs') then alter publication supabase_realtime add table public.chairs; end if;
+ if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='services') then alter publication supabase_realtime add table public.services; end if;
+ if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='shops') then alter publication supabase_realtime add table public.shops; end if;
+end $$;
