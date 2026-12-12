@@ -97,8 +97,8 @@ async function lookup(){
  }catch(error){console.error('Booking lookup error:',error);root.innerHTML='<p class="muted">Unable to load your booking. Please check your connection and try again.</p>'}
 }
 function editMyBooking(){
- const raw=lookupTicketNumber(),phone=lookupPhoneValue;
- if(!raw||!phone){toast('Load your booking again first');return}
+ const raw=lookupTicketNumber(),phone=($('#lookupPhone')?.value||lookupPhoneValue||'').trim();
+ if(!raw){toast('Load your booking again first');return}if(phone.replace(/[^0-9]/g,'').length<7){toast('Enter the phone number used for this booking to edit it');$('#lookupPhone')?.focus();return}lookupPhoneValue=phone;
  db.rpc('customer_booking_details',{target_ticket:raw,target_phone:phone}).then(r=>{
   const b=r.data?.[0];if(!b){toast('Reload your booking first');return}
   modal('Edit booking · B'+String(b.ticket_number).padStart(3,'0'),'<form id="editMyForm"><div class="field"><label>Services</label><div class="check-services">'+state.services.map(s=>'<label class="check-service"><input type="checkbox" name="services" value="'+s.id+'" '+((b.service_ids||[]).includes(s.id)?'checked':'')+'><span><strong>'+esc(s.name)+'</strong><br><small>'+s.minutes+' min</small></span><b>'+money(s.price)+'</b></label>').join('')+'</div></div><div class="field"><label>Preferred barber</label><select name="chair"><option value="">Any available barber</option>'+state.chairs.filter(c=>c.status!=='unavailable').map(c=>'<option value="'+c.id+'" '+(c.id===b.chair_id?'selected':'')+'>Chair '+c.number+' · '+esc(c.barber)+'</option>').join('')+'</select></div><button class="btn btn-dark" style="width:100%">Save booking changes</button></form>');
