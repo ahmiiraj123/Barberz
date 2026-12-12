@@ -112,6 +112,7 @@ document.addEventListener('submit',e=>{if(e.target.id==='authForm'){e.preventDef
 const authButtons=document.createElement('button');authButtons.className='btn btn-light btn-small';authButtons.id='authToggle';authButtons.textContent='Sign in';document.querySelector('.top-actions').appendChild(authButtons);
 authButtons.addEventListener('click',async()=>{if(authUser){await db.auth.signOut();authUser=null;isAdmin=false;await loadCloud();toast('Signed out')}else{view='admin';render()}});
 db.auth.onAuthStateChange((_event,session)=>{authUser=session?.user||null;});
+db.channel('barberz-live-admin').on('postgres_changes',{event:'*',schema:'public',table:'chairs'},()=>{if(!$('#modalRoot').innerHTML)loadCloud()}).on('postgres_changes',{event:'*',schema:'public',table:'services'},()=>{if(!$('#modalRoot').innerHTML)loadCloud()}).on('postgres_changes',{event:'*',schema:'public',table:'appointments'},()=>{if(!$('#modalRoot').innerHTML)loadCloud()}).on('postgres_changes',{event:'*',schema:'public',table:'shops'},()=>{if(!$('#modalRoot').innerHTML)loadCloud()}).subscribe();
 loadCloud();
 setInterval(()=>{if(!$('#modalRoot').innerHTML)loadCloud()},5000);
 })();
