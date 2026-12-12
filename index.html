@@ -40,6 +40,7 @@ function fromDbChair(c){return {id:c.id,number:c.chair_number,barber:c.barber_na
 function fromDbService(s){return {id:s.id,name:s.name,minutes:s.duration_minutes,price:s.price_pence/100}}
 function fromDbBooking(b,privateData){return {id:b.id,number:b.ticket_number,name:privateData?(b.customer_name||('Customer '+b.ticket_number)):('Customer '+b.ticket_number),phone:privateData?(b.customer_phone||''):'',services:b.service_ids||[],chairId:b.chair_id||null,status:b.status==='no_show'?'noshow':b.status,createdAt:Date.parse(b.created_at)||Date.now(),calledAt:b.called_at?Date.parse(b.called_at):null,startedAt:b.started_at?Date.parse(b.started_at):null,completedAt:b.completed_at?Date.parse(b.completed_at):null,totalPrice:privateData&&Number.isFinite(b.total_price_pence)?b.total_price_pence/100:undefined}}
 async function loadCloud(){if(cloudLoading){cloudReloadRequested=true;return}const previousStatuses=new Map((state.bookings||[]).map(b=>[b.id,b.status]));cloudLoading=true;try{
+  const sessionRes=await db.auth.getSession();authUser=sessionRes.data.session?.user||null;
   const shopRes=await db.from('shops').select('id,name,bookings_open').eq('slug','barberz').single();if(shopRes.error)throw shopRes.error;
   shopId=shopRes.data.id;state.shopName=shopRes.data.name;state.bookingsOpen=shopRes.data.bookings_open;
   const [chairRes,serviceRes]=await Promise.all([db.from('chairs').select('*').eq('shop_id',shopId).order('chair_number'),db.from('services').select('*').eq('shop_id',shopId).eq('active',true).order('created_at')]);
