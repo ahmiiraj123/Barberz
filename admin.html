@@ -21,7 +21,7 @@ const KEY='barberz-cloud-v2';
 const SUPABASE_URL='https://rbaavcndlqzlykjpvgut.supabase.co';
 const SUPABASE_KEY='sb_publishable_SeUI225CxxQmNl_rxq0U6g_zv2kg3df';
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-let shopId=null,authUser=null,isAdmin=false,cloudLoading=false,cloudError='',refreshTimer=null,syncBusy=false;
+let shopId=null,authUser=null,isAdmin=false,cloudLoading=false,cloudError='',refreshTimer=null,syncBusy=false,syncPending=false;
 const seed={shopName:'Barberz Studio',bookingsOpen:true,nextNumber:7,chairs:[
 {id:'11111111-1111-4111-8111-111111111111',number:1,barber:'Barber 1',status:'idle'},
 {id:'11111111-1111-4111-8111-111111111112',number:2,barber:'Barber 2',status:'idle'},
@@ -51,7 +51,7 @@ async function loadCloud(){if(cloudLoading)return;const previousStatuses=new Map
  shopId=nextShopId;state.shopName=shopRes.data.name;state.bookingsOpen=shopRes.data.bookings_open;authUser=nextAuthUser;isAdmin=nextIsAdmin;state.chairs=nextChairs;state.services=nextServices;state.bookings=nextBookings;
  state.nextNumber=Math.max(1,...state.bookings.map(b=>b.number+1));if(!isAdmin){const called=state.bookings.find(b=>b.status==='called'&&previousStatuses.get(b.id)==='waiting');if(called)toast(ticket(called)+' is next — please get ready')}cloudError='';
  }catch(e){cloudError=e.message||'Unable to load cloud data';console.error(e)}finally{cloudLoading=false;render()}}
-async function syncAdminState(){if(!isAdmin||!shopId||syncBusy)return;syncBusy=true;try{
+async function syncAdminState(){if(!isAdmin||!shopId)return;if(syncBusy){syncPending=true;return}syncBusy=true;try{
  const chairRows=state.chairs.map(c=>({id:c.id,shop_id:shopId,chair_number:c.number,barber_name:c.barber,status:c.status}));
  const serviceRows=state.services.map(s=>({id:s.id,shop_id:shopId,name:s.name,description:'',price_pence:Math.round(s.price*100),duration_minutes:s.minutes,active:true}));
  const aRows=state.bookings.map(b=>({id:b.id,shop_id:shopId,ticket_number:b.number,customer_name:b.name,customer_phone:b.phone||'',chair_id:b.chairId||null,barber_name:state.chairs.find(c=>c.id===b.chairId)?.barber||'',service_ids:b.services||[],service_summary:(b.services||[]).map(id=>service(id)?.name).filter(Boolean).join(', '),total_price_pence:Math.round(price(b)*100),estimated_duration_minutes:duration(b),status:b.status==='noshow'?'no_show':b.status,booked_by:b.bookedBy||'admin',created_at:new Date(b.createdAt||Date.now()).toISOString(),called_at:b.calledAt?new Date(b.calledAt).toISOString():null,started_at:b.startedAt?new Date(b.startedAt).toISOString():null,completed_at:b.completedAt?new Date(b.completedAt).toISOString():null}));
@@ -65,7 +65,7 @@ async function syncAdminState(){if(!isAdmin||!shopId||syncBusy)return;syncBusy=t
  if(appointmentInserts.length){const inserted=await db.from('appointments').insert(appointmentInserts);if(inserted.error)throw inserted.error}
  const allServices=await db.from('services').select('id,active').eq('shop_id',shopId);if(allServices.error)throw allServices.error;const liveIds=new Set(state.services.map(x=>x.id));const toDisable=(allServices.data||[]).filter(x=>x.active&&!liveIds.has(x.id)).map(x=>x.id);if(toDisable.length){const disabled=await db.from('services').update({active:false}).in('id',toDisable);if(disabled.error)throw disabled.error}
  const fresh=await db.from('appointments').select('*').eq('shop_id',shopId).order('ticket_number');if(!fresh.error){state.bookings=fresh.data.map(b=>fromDbBooking(b,true));state.nextNumber=Math.max(1,...state.bookings.map(b=>b.number+1));localStorage.setItem(KEY,JSON.stringify(state))}
-}finally{syncBusy=false}}
+}finally{syncBusy=false;if(syncPending){syncPending=false;syncAdminState().catch(e=>{console.error(e);toast('Cloud save failed: '+(e.message||'please retry'))})}}}
 async function authenticate(form,submitter){const fd=new FormData(form),email=String(fd.get('email')).trim(),password=String(fd.get('password')),mode=submitter?.value==='signup'?'signup':'login',msg=$('#authMessage');if(msg)msg.textContent='Working…';
  const result=mode==='signup'?await db.auth.signUp({email,password}):await db.auth.signInWithPassword({email,password});
  if(result.error){if(msg)msg.textContent=result.error.message;return}
