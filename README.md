@@ -5,7 +5,7 @@ Barberz is a mobile-friendly barber shop booking and live queue app.
 ## App links
 
 - **Customer booking and queue:** https://ahmiiraj123.github.io/Barberz/
-- **Private admin dashboard:** https://ahmiiraj123.github.io/Barberz/admin.html
+- **Separate admin dashboard:** https://ahmiiraj123.github.io/Barberz/admin.html
 
 The customer page does not show admin navigation or admin controls. Shop management is presented on the separate `admin.html` page and requires an authenticated, authorised admin account.
 
