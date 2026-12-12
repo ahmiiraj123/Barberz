@@ -1,38 +1,72 @@
 # Barberz
 
-A mobile-friendly barber shop queue and appointment prototype. The first screen is the **Admin dashboard**.
+Barberz is a mobile-friendly barber shop queue and appointment app. The admin workspace is the first screen; customers can switch to the public queue and booking view.
 
-## Open the app
+## Live app
 
-With GitHub Pages enabled, the app is served from the repository root:
 https://ahmiiraj123.github.io/Barberz/
 
-## Included in this first prototype
+## Stack
 
-- Admin-first shop floor with chair cards, barber names, chair availability, current ticket and elapsed service time.
-- Add chairs and services, edit prices/durations, and temporarily mark chairs unavailable.
-- Open/close customer bookings.
-- Create appointments from the admin side or customer side.
-- Shop-wide ticket numbers and specific-barber booking.
-- Per-chair queue assignment; a ticket booked with a specific barber stays with that barber.
-- Start, complete, cancel, and view/print bill actions.
-- Customer live view for chair status, people waiting, ticket lookup, and estimated wait.
-- Responsive layout and demo state saved in the current browser.
+- Static HTML/CSS/JavaScript hosted on GitHub Pages.
+- Supabase Postgres for shared shop, chair, service and appointment data.
+- Supabase Auth for administrator access.
+- Row Level Security (RLS) on public tables.
+- Public booking RPC assigns shop-wide ticket numbers on the server and validates service prices against the database.
 
-## Important prototype limitation
+## Features
 
-This version stores data in the browser's local storage. It is a UI/interaction prototype, **not yet a shared multi-device production app**. Different phones and the admin computer will not see the same bookings yet. Browser-local demo data is not a secure database, there is no real admin sign-in, and customer alerts are not delivered outside this browser.
+- Admin sign-in and first-owner setup.
+- Create and manage chair numbers and barber names.
+- Chair states: idle, busy and unavailable.
+- Open or close bookings.
+- Manage service names, prices and durations.
+- Create customer bookings from the public view and admin workspace.
+- Shop-wide ticket numbers; a ticket for a chosen barber stays in that barber's queue.
+- Start, complete and cancel appointments.
+- View/print a bill (payment processing is not included).
+- Customer queue, chair availability, ticket lookup and estimated waiting time.
+- In-app alert when a waiting ticket is called, while the customer page is open.
+- Cloud state is refreshed every 30 seconds so separate devices can see updates.
 
-The next integration step is to connect a **separate Barberz Supabase project** (do not reuse the Restaurant project's database) for shared data, secure admin authentication, real-time queue updates, and notification delivery. `supabase-schema.sql` is the proposed starting schema; it has not been deployed to a database.
+## Supabase project
 
-## Queue rules in the prototype
+The Barberz database is provisioned separately from the Restaurant project.
 
-- Ticket numbers are unique across the shop.
-- A specific-barber ticket can only be assigned to that chair.
-- A general ticket is assigned to the eligible chair with the shortest estimated workload.
-- When a chair completes or cancels its next waiting ticket, the next eligible ticket can be called.
-- Estimates are approximate and use configured service durations.
+- Project ref: `rbaavcndlqzlykjpvgut`
+- Region: `eu-west-1`
+- Project URL: `https://rbaavcndlqzlykjpvgut.supabase.co`
+- Tables: `shops`, `shop_members`, `chairs`, `services`, `shop_ticket_counters`, `appointments`.
+- Public queue view: `public_queue`.
+- Booking function: `create_public_booking`.
+- First-owner claim function: `claim_first_admin`.
 
-## Development
+The browser contains only the Supabase **publishable** key; never put a service-role key in this repository.
 
-This is a no-build static HTML prototype so it can be hosted directly with GitHub Pages. No API keys or secrets are required for the demo.
+## First-time admin setup
+
+1. Open the live app and choose **Admin dashboard**.
+2. Use **Create first admin account** with an email you control and a strong password.
+3. If Supabase asks you to verify the email, verify it, then sign in.
+4. The first authenticated account claims owner access. Once the first owner exists, later accounts cannot claim the shop automatically.
+5. Keep the owner credentials private.
+
+**Important:** Create the first owner account yourself before widely sharing the public site. The initial owner-claim flow is intended for first setup, not as a public registration feature.
+
+## Current limitations
+
+- This is an MVP, not yet a fully audited production service.
+- Queue refresh uses 30-second polling rather than Supabase Realtime.
+- The “next customer” alert is an in-app alert only while the customer page remains open; there are no SMS, WhatsApp or push notifications yet.
+- Bills can be viewed/printed, but no payment provider is connected.
+- Admin accounts currently share owner-level access; staff/barber role permissions and invitations are not yet exposed in the UI.
+- There is no formal appointment date/time calendar; bookings join the live walk-in queue.
+- Estimated waiting times are estimates and can change with actual service duration.
+
+## Queue rules
+
+- Ticket numbers are assigned by the database, shared across the shop.
+- A customer selecting a specific barber is queued only for that barber.
+- A customer choosing any barber is assigned to the eligible chair with the smallest active queue.
+- Completing or cancelling a chair's current ticket allows the next ticket for that chair to be called.
+- Services and prices are read from the database, not trusted from browser-submitted totals.
