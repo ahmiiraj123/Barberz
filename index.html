@@ -110,6 +110,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='lookupTicket')lookup()});
 
 
+db.channel('barberz-live-customer').on('postgres_changes',{event:'*',schema:'public',table:'chairs'},()=>{if(!$('#modalRoot').innerHTML)loadCloud()}).on('postgres_changes',{event:'*',schema:'public',table:'services'},()=>{if(!$('#modalRoot').innerHTML)loadCloud()}).on('postgres_changes',{event:'*',schema:'public',table:'appointments'},()=>{if(!$('#modalRoot').innerHTML)loadCloud()}).on('postgres_changes',{event:'*',schema:'public',table:'shops'},()=>{if(!$('#modalRoot').innerHTML)loadCloud()}).subscribe();
 loadCloud();
 setInterval(()=>{if(!$('#modalRoot').innerHTML)loadCloud()},5000);
 })();
