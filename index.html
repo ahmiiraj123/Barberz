@@ -98,13 +98,13 @@ function editMyBooking(){
   modal('Edit booking · B'+String(b.ticket_number).padStart(3,'0'),'<form id="editMyForm"><div class="field"><label>Services</label><div class="check-services">'+state.services.map(s=>'<label class="check-service"><input type="checkbox" name="services" value="'+s.id+'" '+((b.service_ids||[]).includes(s.id)?'checked':'')+'><span><strong>'+esc(s.name)+'</strong><br><small>'+s.minutes+' min</small></span><b>'+money(s.price)+'</b></label>').join('')+'</div></div><div class="field"><label>Preferred barber</label><select name="chair"><option value="">Any available barber</option>'+state.chairs.filter(c=>c.status!=='unavailable').map(c=>'<option value="'+c.id+'" '+(c.id===b.chair_id?'selected':'')+'>Chair '+c.number+' · '+esc(c.barber)+'</option>').join('')+'</select></div><button class="btn btn-dark" style="width:100%">Save booking changes</button></form>');
   $('#editMyForm').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),ids=fd.getAll('services');if(!ids.length){toast('Choose at least one service');return}
    const saved=await db.rpc('update_public_booking',{target_ticket:Number(raw),target_phone:phone,selected_services:ids,preferred_chair:fd.get('chair')||null});
-   if(saved.error){toast(saved.error.message);return}closeModal();await loadCloud();await lookup();toast('Booking updated');
+   if(saved.error){toast(saved.error.message);return}closeModal();await loadCloud();const ti=$('#lookupTicket');if(ti)ti.value=raw;const pi=$('#lookupPhone');if(pi)pi.value=phone;await lookup();toast('Booking updated');
   };
  });
 }
 async function cancelMyBooking(){
  const raw=$('#lookupTicket')?.value.trim().replace(/^B/i,'').replace(/^0+/,''),r=await db.rpc('cancel_public_booking',{target_ticket:Number(raw),target_phone:lookupPhoneValue});
- if(r.error){toast(r.error.message);return}await loadCloud();await lookup();toast('Booking cancelled');
+ if(r.error){toast(r.error.message);return}await loadCloud();const ti=$('#lookupTicket');if(ti)ti.value=raw;const pi=$('#lookupPhone');if(pi)pi.value=lookupPhoneValue;await lookup();toast('Booking cancelled');
 }
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;if(t.id==='customerBook')openBooking(true);if(t.id==='lookupBtn')lookup();if(t.id==='editMyBooking')editMyBooking();if(t.id==='cancelMyBooking')cancelMyBooking()});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='lookupTicket')lookup()});
