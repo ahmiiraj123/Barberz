@@ -33,6 +33,6 @@ $('#authToggle').addEventListener('click',async()=>{if(user){await db.auth.signO
 function scheduleRefresh(){if(actionBusy)return;clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{if(!loading&&!actionBusy)load()},500)}
 db.channel('barberz-live-chairs').on('postgres_changes',{event:'*',schema:'public',table:'chairs'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'appointments'},scheduleRefresh).on('postgres_changes',{event:'*',schema:'public',table:'shops'},scheduleRefresh).subscribe();
 load();
-db.auth.onAuthStateChange(()=>setTimeout(load,0));
+
 })();
 </script></body></html>
