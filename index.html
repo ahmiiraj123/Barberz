@@ -23,7 +23,7 @@ const KEY='barberz-cloud-v2';
 const SUPABASE_URL='https://rbaavcndlqzlykjpvgut.supabase.co';
 const SUPABASE_KEY='sb_publishable_SeUI225CxxQmNl_rxq0U6g_zv2kg3df';
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-let shopId=null,cloudLoading=false,cloudError='',authUser=null,customerProfile=null,accountBookings=[],accountError='';
+let shopId=null,cloudLoading=false,cloudReloadRequested=false,cloudError='',authUser=null,customerProfile=null,accountBookings=[],accountError='';
 const seed={shopName:'Barberz Studio',bookingsOpen:true,nextNumber:7,chairs:[
 {id:'11111111-1111-4111-8111-111111111111',number:1,barber:'Barber 1',status:'idle'},
 {id:'11111111-1111-4111-8111-111111111112',number:2,barber:'Barber 2',status:'idle'},
@@ -39,7 +39,7 @@ function save(){localStorage.setItem(KEY,JSON.stringify(state));render()}
 function fromDbChair(c){return {id:c.id,number:c.chair_number,barber:c.barber_name||('Barber '+c.chair_number),status:c.status||'idle'}}
 function fromDbService(s){return {id:s.id,name:s.name,minutes:s.duration_minutes,price:s.price_pence/100}}
 function fromDbBooking(b,privateData){return {id:b.id,number:b.ticket_number,name:privateData?(b.customer_name||('Customer '+b.ticket_number)):('Customer '+b.ticket_number),phone:privateData?(b.customer_phone||''):'',services:b.service_ids||[],chairId:b.chair_id||null,status:b.status==='no_show'?'noshow':b.status,createdAt:Date.parse(b.created_at)||Date.now(),calledAt:b.called_at?Date.parse(b.called_at):null,startedAt:b.started_at?Date.parse(b.started_at):null,completedAt:b.completed_at?Date.parse(b.completed_at):null,totalPrice:privateData&&Number.isFinite(b.total_price_pence)?b.total_price_pence/100:undefined}}
-async function loadCloud(){if(cloudLoading)return;const previousStatuses=new Map((state.bookings||[]).map(b=>[b.id,b.status]));cloudLoading=true;try{
+async function loadCloud(){if(cloudLoading){cloudReloadRequested=true;return}const previousStatuses=new Map((state.bookings||[]).map(b=>[b.id,b.status]));cloudLoading=true;try{
   const shopRes=await db.from('shops').select('id,name,bookings_open').eq('slug','barberz').single();if(shopRes.error)throw shopRes.error;
   shopId=shopRes.data.id;state.shopName=shopRes.data.name;state.bookingsOpen=shopRes.data.bookings_open;
   const [chairRes,serviceRes]=await Promise.all([db.from('chairs').select('*').eq('shop_id',shopId).order('chair_number'),db.from('services').select('*').eq('shop_id',shopId).eq('active',true).order('created_at')]);
@@ -47,7 +47,7 @@ async function loadCloud(){if(cloudLoading)return;const previousStatuses=new Map
   state.chairs=(chairRes.data||[]).map(fromDbChair);state.services=(serviceRes.data||[]).map(fromDbService);
   const q=await db.from('public_queue').select('*').eq('shop_id',shopId).order('ticket_number');if(q.error)throw q.error;state.bookings=(q.data||[]).map(b=>fromDbBooking(b,false));
   state.nextNumber=Math.max(1,...state.bookings.map(b=>b.number+1));if(authUser){try{await db.rpc('ensure_customer_profile');const [pr,ab]=await Promise.all([db.from('customer_profiles').select('user_id,full_name,phone,loyalty_points').eq('user_id',authUser.id).maybeSingle(),db.from('appointments').select('id,ticket_number,customer_name,service_summary,total_price_pence,status,created_at,completed_at').eq('customer_user_id',authUser.id).order('created_at',{ascending:false}).limit(50)]);if(pr.error)throw pr.error;if(ab.error)throw ab.error;customerProfile=pr.data;accountBookings=ab.data||[];accountError=''}catch(accountErr){accountError=accountErr.message||'Could not load your account';customerProfile=null;accountBookings=[]}}else{customerProfile=null;accountBookings=[];accountError=''}const called=state.bookings.find(b=>b.status==='called'&&previousStatuses.get(b.id)==='waiting');if(called)toast(ticket(called)+' is next — please get ready');cloudError='';
-  }catch(e){cloudError=e.message||'Unable to load cloud data';console.error(e)}finally{cloudLoading=false;render()}}
+  }catch(e){cloudError=e.message||'Unable to load cloud data';console.error(e)}finally{cloudLoading=false;render();if(cloudReloadRequested){cloudReloadRequested=false;loadCloud()}}}
  function toast(s){$('#toastRoot').innerHTML='<div class="toast">'+esc(s)+'</div>';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toastRoot').innerHTML='',2800)}
 function service(id){return state.services.find(s=>s.id===id)}
 function duration(b){return (b.services||[]).reduce((n,id)=>n+(service(id)?.minutes||0),0)||20}
