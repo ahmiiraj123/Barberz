@@ -30,7 +30,7 @@ function load(voice){
 function joinClips(set,ticketNumber,chairNumber){
  const ticket=String(ticketNumber).padStart(3,'0'),chair=String(chairNumber);
  if(!/^\d+$/.test(ticket)||!/^\d+$/.test(chair))throw Error('Invalid announcement number');
- const opening=set.letterB?[['prefix',85],['letterB',115]]:[['prefix',75]];
+ const opening=set.letterB?[['letterB',115]]:[['prefix',75]];
  const parts=[...opening,...ticket.split('').map((digit,i,all)=>[digit,i===all.length-1?200:80]),['middle',75],...chair.split('').map((digit,i,all)=>[digit,i===all.length-1?210:85]),['suffix',0]];
  const size=parts.reduce((n,[key,ms])=>n+set[key].length+ms*16,0);
  const merged=new Float32Array(size);let offset=0;
