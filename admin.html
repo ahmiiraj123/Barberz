@@ -53,16 +53,18 @@ nav.nav[aria-label="Admin navigation"] button.active{
   .top-actions{display:flex!important;align-items:center!important;justify-content:flex-end!important;flex-shrink:0!important;flex-wrap:nowrap!important}
 }
 </style>
-<link rel="stylesheet" href="staff-header.css?v=20261213-shared-admin-nav"></head>
+<link rel="stylesheet" href="staff-header.css?v=20261213-shared-admin-nav"><link rel="preconnect" href="https://rbaavcndlqzlykjpvgut.supabase.co" crossorigin></head>
 <body><header class="barberz-staff-header"><div class="barberz-staff-brand"><div class="barberz-staff-logo" aria-hidden="true">B.</div><div><div class="barberz-staff-name">barberz<span>.</span></div><div class="barberz-staff-caption">Private shop management</div></div></div><div class="barberz-staff-actions"><a href="settings.html?ui=staff-nav-2" class="barberz-staff-action barberz-staff-gear" id="settingsShortcut" aria-label="Settings" title="Settings" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.7 3.4h4.6l.7 2.4 2 .9 2.3-.9 2.3 4-1.6 1.7v2.2l1.6 1.7-2.3 4-2.3-.9-2 .9-.7 2.4H9.7L9 19.4l-2-.9-2.3.9-2.3-4L4 13.7v-2.2L2.4 9.8l2.3-4 2.3.9 2-.9z"/><circle cx="12" cy="12.6" r="3"/></svg></a><button type="button" class="barberz-staff-action" id="authToggle">Sign in</button></div></header>
 <nav class="barberz-staff-nav" aria-label="Admin navigation"><div class="barberz-staff-tabs"><a href="admin.html?ui=staff-nav-2" aria-current="page">Admin Dashboard</a><a href="chairs.html?ui=staff-nav-2">Chair Control</a></div></nav>
 <div class="shell">
 
 <main id="app"></main><footer class="footer">BARBERZ · CLOUD QUEUE · POWERED BY SUPABASE</footer></div>
 <div id="modalRoot"></div><div id="toastRoot"></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="ticket-announcement-engine.js?v=20261213-voices"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script defer src="ticket-announcement-engine.js?v=20261213-voices"></script>
 <script>
+window.addEventListener("DOMContentLoaded",()=>{
+
 (function(){
 const KEY='barberz-cloud-v2';
 const SUPABASE_URL='https://rbaavcndlqzlykjpvgut.supabase.co';
@@ -86,20 +88,39 @@ let canManageDashboardStaff=false;
 function fromDbChair(c){return {id:c.id,staffId:c.staff_id||null,storedBarberName:c.barber_name||'',number:c.chair_number,barber:c.barber_name||'Unassigned',status:c.status||'idle'}}
 function fromDbService(s){return {id:s.id,name:s.name,minutes:s.duration_minutes,price:s.price_pence/100}}
 function fromDbBooking(b,privateData){return {id:b.id,number:b.ticket_number,name:privateData?(b.customer_name||('Customer '+b.ticket_number)):('Customer '+b.ticket_number),phone:privateData?(b.customer_phone||''):'',services:b.service_ids||[],serviceSummary:b.service_summary||'',estimatedDuration:Number(b.estimated_duration_minutes)||20,barber:b.barber_name||'',chairId:b.chair_id||null,status:b.status==='no_show'?'noshow':b.status,createdAt:Date.parse(b.created_at)||Date.now(),calledAt:b.called_at?Date.parse(b.called_at):null,startedAt:b.started_at?Date.parse(b.started_at):null,completedAt:b.completed_at?Date.parse(b.completed_at):null,totalPrice:privateData&&Number.isFinite(b.total_price_pence)?b.total_price_pence/100:undefined,loyaltyRewardType:b.loyalty_reward_type||null,loyaltyPointsClaimed:Number(b.loyalty_points_claimed||0),loyaltyDiscountPence:Number(b.loyalty_discount_pence||0),loyaltyRewardLabel:b.loyalty_reward_label||'',bookedBy:b.booked_by||'customer'}}
-async function loadCloud(){if(cloudLoading)return;const requestedRevision=dashboardRevision;const previousStatuses=new Map((state.bookings||[]).map(b=>[b.id,b.status]));cloudLoading=true;try{
- const shopRes=await db.from('shops').select('id,name,bookings_open,call_speed_percent,call_voice').eq('slug','barberz').single();if(shopRes.error)throw shopRes.error;
- const nextShopId=shopRes.data.id;
- const [chairRes,serviceRes,sessionRes]=await Promise.all([db.from('chairs').select('*').eq('shop_id',nextShopId).order('chair_number'),db.from('services').select('*').eq('shop_id',nextShopId).eq('active',true).order('created_at'),db.auth.getSession()]);
- if(chairRes.error)throw chairRes.error;if(serviceRes.error)throw serviceRes.error;
- const nextAuthUser=sessionRes.data.session?.user||null;let nextIsAdmin=false,nextCanManageStaff=false;
- if(nextAuthUser){let mem=await db.from('shop_members').select('role').eq('shop_id',nextShopId).eq('user_id',nextAuthUser.id).maybeSingle();if(!mem.data){await db.rpc('claim_first_admin',{target_shop:nextShopId});mem=await db.from('shop_members').select('role').eq('shop_id',nextShopId).eq('user_id',nextAuthUser.id).maybeSingle()}nextIsAdmin=!!mem.data;nextCanManageStaff=['owner','admin'].includes(mem.data?.role)}
- const nextChairs=(chairRes.data||[]).map(fromDbChair),nextServices=(serviceRes.data||[]).map(fromDbService);let nextBookings=[];
- if(nextIsAdmin){const ap=await db.from('appointments').select('id,ticket_number,customer_name,customer_phone,service_ids,service_summary,estimated_duration_minutes,chair_id,barber_name,status,created_at,called_at,started_at,completed_at,total_price_pence,loyalty_reward_type,loyalty_points_claimed,loyalty_discount_pence,loyalty_reward_label,booked_by').eq('shop_id',nextShopId).order('ticket_number');if(ap.error)throw ap.error;nextBookings=(ap.data||[]).map(b=>fromDbBooking(b,true))}
- else {const q=await db.from('public_queue').select('*').eq('shop_id',nextShopId).order('ticket_number');if(q.error)throw q.error;nextBookings=(q.data||[]).map(b=>fromDbBooking(b,false))}
- if(nextIsAdmin&&(syncBusy||requestedRevision!==dashboardRevision)){scheduleCloudRefresh();return}
- shopId=nextShopId;state.shopName=shopRes.data.name;state.bookingsOpen=shopRes.data.bookings_open;dashboardCallSpeed=Number(shopRes.data.call_speed_percent)||100;dashboardCallVoice=shopRes.data.call_voice==='male'?'male':'female';authUser=nextAuthUser;isAdmin=nextIsAdmin;canManageDashboardStaff=nextCanManageStaff;state.chairs=nextChairs;state.services=nextServices;state.bookings=nextBookings;savedDashboard=isAdmin?dashboardSnapshot():null;
- state.nextNumber=Math.max(1,...state.bookings.map(b=>b.number+1));if(!isAdmin){const called=state.bookings.find(b=>b.status==='called'&&previousStatuses.get(b.id)==='waiting');if(called)toast(ticket(called)+' is next — please get ready')}cloudError='';
- }catch(e){cloudError=e.message||'Unable to load cloud data';console.error(e)}finally{cloudLoading=false;render()}}
+const adminBookingFields='id,ticket_number,customer_name,customer_phone,service_ids,service_summary,estimated_duration_minutes,chair_id,barber_name,status,created_at,called_at,started_at,completed_at,total_price_pence,loyalty_reward_type,loyalty_points_claimed,loyalty_discount_pence,loyalty_reward_label,booked_by';
+async function dashboardFallback(user){
+ const shop=await db.from('shops').select('id,name,bookings_open,call_speed_percent,call_voice').eq('slug','barberz').single();if(shop.error)throw shop.error;
+ if(!user)return {shop:shop.data,staff_role:null};
+ const sid=shop.data.id;const m=await db.from('shop_members').select('role').eq('shop_id',sid).eq('user_id',user.id).maybeSingle();if(m.error)throw m.error;
+ if(!m.data)return {shop:shop.data,staff_role:null};
+ const [c,s,a]=await Promise.all([db.from('chairs').select('id,chair_number,barber_name,status,staff_id').eq('shop_id',sid).order('chair_number'),db.from('services').select('id,name,price_pence,duration_minutes').eq('shop_id',sid).eq('active',true).order('created_at'),db.from('appointments').select(adminBookingFields).eq('shop_id',sid).order('ticket_number')]);
+ for(const r of [c,s,a])if(r.error)throw r.error;
+ return {shop:shop.data,staff_role:m.data.role,chairs:c.data,services:s.data,appointments:a.data};
+}
+async function dashboardRead(user){
+ if(user){try{const r=await db.rpc('barberz_dashboard_bootstrap');if(!r.error&&r.data?.shop?.id)return r.data;}catch(e){console.warn('Dashboard bundle unavailable');}}
+ return dashboardFallback(user);
+}
+async function loadCloud(){
+ if(cloudLoading)return;const requestedRevision=dashboardRevision;cloudLoading=true;
+ try{
+  const sessionRes=await db.auth.getSession(),user=sessionRes.data.session?.user||null;
+  let data=await dashboardRead(user);
+  if(user&&!data.staff_role){await db.rpc('claim_first_admin',{target_shop:data.shop.id});data=await dashboardRead(user);}
+  const role=data.staff_role,allowed=!!(user&&role);
+  if(allowed&&(syncBusy||requestedRevision!==dashboardRevision)){scheduleCloudRefresh();return;}
+  shopId=data.shop.id;state.shopName=data.shop.name;state.bookingsOpen=data.shop.bookings_open;dashboardCallSpeed=Number(data.shop.call_speed_percent)||100;dashboardCallVoice=data.shop.call_voice==='male'?'male':'female';
+  authUser=user;isAdmin=allowed;canManageDashboardStaff=['owner','admin'].includes(role);
+  state.chairs=allowed?(data.chairs||[]).map(fromDbChair):[];
+  state.services=allowed?(data.services||[]).map(fromDbService):[];
+  state.bookings=allowed?(data.appointments||[]).map(b=>fromDbBooking(b,true)):[];
+  savedDashboard=allowed?dashboardSnapshot():null;
+  state.nextNumber=Math.max(1,...state.bookings.map(b=>b.number+1));
+  cloudError='';
+ }catch(e){cloudError=e.message||'Unable to load cloud data';console.error(e)}
+ finally{cloudLoading=false;render()}
+}
 function timeValue(v){return v?new Date(v).toISOString():null}
 function dashboardSnapshot(){
  return {shop:shopId,open:state.bookingsOpen,
@@ -336,4 +357,6 @@ function scheduleCloudRefresh(){clearTimeout(refreshTimer);refreshTimer=setTimeo
 db.channel('barberz-live-admin').on('postgres_changes',{event:'*',schema:'public',table:'chairs'},scheduleCloudRefresh).on('postgres_changes',{event:'*',schema:'public',table:'services'},scheduleCloudRefresh).on('postgres_changes',{event:'*',schema:'public',table:'appointments'},scheduleCloudRefresh).on('postgres_changes',{event:'*',schema:'public',table:'shops'},scheduleCloudRefresh).subscribe();
 loadCloud();
 })();
+
+},{once:true});
 </script></body></html>
