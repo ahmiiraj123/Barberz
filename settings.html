@@ -18,7 +18,11 @@
 <div class="eyebrow">Shop management</div><h1 class="title">Settings</h1>
 <section id="gate" class="panel" aria-live="polite"><p id="gateText">Checking staff access…</p><a id="signIn" class="button" href="admin.html?ui=staff-nav-2" hidden>Back to Admin Dashboard</a></section>
 <section class="panel" id="loyaltyPanel" hidden aria-labelledby="loyaltyHeading"><div class="row"><div><h2 id="loyaltyHeading">Users &amp; Loyalty</h2><p class="muted">View customer accounts and manage loyalty rewards.</p></div><a href="users.html?ui=staff-nav-2" class="button secondary">Open Users &amp; Loyalty</a></div></section>
-<section class="panel" id="reportsPanel" hidden aria-labelledby="reportsHeading"><h2 id="reportsHeading">History &amp; reports</h2><p class="muted">Past bookings, completed visits and barber performance.</p><div class="actions"><a href="history.html?ui=shop-reports" class="button secondary">Customer history</a><a href="stats.html?ui=shop-reports" class="button secondary">Stats &amp; reports</a></div></section>
+<section class="panel" id="servicesPanel" hidden aria-labelledby="servicesHeading"><h2 id="servicesHeading">Services &amp; pricing</h2><p class="muted">Manage the services customers can book, along with their prices and durations.</p>
+<div class="actions"><button type="button" class="button secondary" id="openService" disabled>Add service</button></div>
+<form id="settingsServiceForm" hidden><h3 id="serviceFormHeading">Add service</h3><label class="field" for="serviceName">Service name<input id="serviceName" required maxlength="120" placeholder="e.g. Beard shaping"></label><label class="field" for="serviceMinutes">Duration (minutes)<input id="serviceMinutes" required type="number" min="5" step="1"></label><label class="field" for="servicePrice">Price (£)<input id="servicePrice" required type="number" min="0" step="0.01"></label><div class="actions"><button class="button" id="saveService">Save service</button><button class="button secondary" type="button" id="cancelService">Cancel</button><button class="button secondary" type="button" id="archiveService" hidden>Remove from menu</button></div></form>
+<p class="status" id="serviceStatus" role="status" aria-live="polite"></p><ul id="settingsServiceList" class="grid" aria-label="Active services"></ul></section>
+<section class="panel" id="reportsPanel" hidden aria-labelledby="reportsHeading"><h2 id="reportsHeading">History &amp; reports</h2><p class="muted">Past bookings, completed visits and barber performance.</p><div class="actions"><a href="history.html?ui=shop-reports" class="button secondary">Customer history</a><a href="stats.html?ui=shop-reports" class="button secondary">Sales today &amp; statistics</a></div></section>
 <section class="panel" id="soundPanel" hidden aria-labelledby="soundHeading"><h2 id="soundHeading">Call announcement sound</h2><p class="muted">Choose the shop’s announcement voice and speed. Changing speed does not change pitch.</p><form id="speedForm"><label class="field" for="callVoice">Announcement voice<select id="callVoice"><option value="female">Female voice</option><option value="male">Male voice</option></select></label><label class="field" for="soundSpeed">Speed <output id="soundSpeedValue" for="soundSpeed">100%</output></label><input id="soundSpeed" type="range" min="75" max="150" step="1" value="100"><div class="actions"><button type="button" id="testSound" class="button secondary">Test sound</button><button type="submit" id="saveSpeed" class="button">Save voice and speed</button></div></form><p class="status" id="soundStatus" role="status" aria-live="polite"></p></section>
 <section class="panel" id="chairsPanel" hidden aria-labelledby="chairsHeading">
 <div class="row"><div><h2 id="chairsHeading">Chairs</h2><p class="muted">New chairs take the next number. Assign a barber later from Edit chair.</p></div><button type="button" id="openAddChair" class="button" hidden>Add chair</button></div>
@@ -41,7 +45,7 @@ const db=window.supabase.createClient('https://rbaavcndlqzlykjpvgut.supabase.co'
 const el=id=>document.getElementById(id);
 let shopId=null,chairs=[],saving=false,staffProfiles=[],canManageStaff=false,staffEditing=null,staffSaving=false;
 function setStatus(text,error=false){const elStatus=el('status');elStatus.textContent=text;elStatus.classList.toggle('error',error)}
-function showGate(text){el('gate').hidden=false;el('gateText').textContent=text;el('signIn').hidden=false;el('chairsPanel').hidden=true;el('loyaltyPanel').hidden=true}
+function showGate(text){el('gate').hidden=false;el('gateText').textContent=text;el('signIn').hidden=false;el('chairsPanel').hidden=true;el('loyaltyPanel').hidden=true;el('servicesPanel').hidden=true;el('reportsPanel').hidden=true}
 function renderChairs(){
  const list=el('chairList');
  list.replaceChildren();
@@ -79,6 +83,7 @@ async function loadSettings(){
   chairs=result.data||[];shopId=shop.data.id;
   renderChairs();el('gate').hidden=true;el('chairsPanel').hidden=false;el('loyaltyPanel').hidden=false;
   canManageStaff=['owner','admin'].includes(member.data.role);
+  el('servicesPanel').hidden=false;void loadServices();
   el('settingsShortcut').hidden=false;el('authToggle').hidden=false;el('openAddChair').hidden=!canManageStaff;
   if(canManageStaff){el('reportsPanel').hidden=false;el('soundPanel').hidden=false;el('staffPanel').hidden=false;el('soundSpeed').value=String(shop.data.call_speed_percent||100);el('callVoice').value=shop.data.call_voice==='male'?'male':'female';renderCallSpeed();await loadStaff();}else{el('loyaltyPanel').hidden=true;}
  }catch(e){showGate('Settings could not load. Refresh this page to try again.')}
@@ -188,5 +193,49 @@ el('authToggle').addEventListener('click',async()=>{
  if(!error){location.assign('admin.html');return}
  setStatus('Could not sign out. Please try again.',true);button.disabled=false;
 });
+let settingsServices=[],serviceEditing=null,serviceSaving=false;
+const serviceMoney=new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'});
+function serviceStatus(text,error=false){const n=el('serviceStatus');n.textContent=text;n.classList.toggle('error',error)}
+function renderServices(){
+ const list=el('settingsServiceList');list.replaceChildren();
+ for(const entry of settingsServices){
+  const n=document.createElement('li'),title=document.createElement('strong'),meta=document.createElement('p'),edit=document.createElement('button');
+  n.className='chair';title.textContent=entry.name;meta.className='muted';meta.textContent=entry.duration_minutes+' min · '+serviceMoney.format(entry.price_pence/100);
+  edit.type='button';edit.className='button secondary';edit.textContent='Edit';edit.setAttribute('aria-label','Edit '+entry.name);edit.addEventListener('click',()=>openServiceForm(entry));
+  n.append(title,meta,edit);list.append(n);
+ }
+ if(!settingsServices.length){const n=document.createElement('li');n.className='muted';n.textContent='No active services yet.';list.append(n)}
+}
+async function loadServices(){
+ try{const {data,error}=await db.from('services').select('id,name,duration_minutes,price_pence').eq('shop_id',shopId).eq('active',true).order('created_at');if(error)throw error;
+  settingsServices=data||[];renderServices();el('openService').disabled=false;
+ }catch(e){serviceStatus('Services could not load. Refresh Settings to try again.',true)}
+}
+function openServiceForm(row=null){
+ if(!shopId||serviceSaving)return;serviceEditing=row;el('serviceFormHeading').textContent=row?'Edit service':'Add service';
+ el('serviceName').value=row?.name||'';el('serviceMinutes').value=row?.duration_minutes??20;el('servicePrice').value=((row?.price_pence??1500)/100).toFixed(2);
+ el('archiveService').hidden=!row;el('settingsServiceForm').hidden=false;serviceStatus('');el('serviceName').focus();
+}
+function closeServiceForm(){serviceEditing=null;el('settingsServiceForm').hidden=true;el('openService').focus()}
+async function changeService(remove=false){
+ if(!shopId||serviceSaving||(remove&&!serviceEditing))return;
+ const current=serviceEditing,name=el('serviceName').value.trim(),minutes=Number(el('serviceMinutes').value),pence=Math.round(Number(el('servicePrice').value)*100);
+ if(!remove&&(!name||!Number.isSafeInteger(minutes)||minutes<5||minutes>2147483647||!Number.isSafeInteger(pence)||pence<0||pence>2147483647)){serviceStatus('Enter a name, valid duration and price.',true);return}
+ if(remove&&!window.confirm('Remove '+current.name+' from the booking menu? Existing bookings will not be deleted.'))return;
+ const patch=remove?{active:false}:{name,duration_minutes:minutes,price_pence:pence};
+ const expected=current?{name:current.name,duration_minutes:current.duration_minutes,price_pence:current.price_pence,active:true}:null;
+ const ids=['saveService','cancelService','archiveService','openService'];serviceSaving=true;for(const id of ids)el(id).disabled=true;
+ try{
+  const item=current?{id:current.id,patch,expected}:{id:crypto.randomUUID(),create:true,patch};
+  const {data,error}=await db.rpc('apply_barberz_dashboard_delta',{target_shop:shopId,changes:{services:[item]}});
+  if(error||data?.updated!==1)throw error||new Error('Unconfirmed service change');
+  closeServiceForm();serviceStatus(remove?'Service removed from the menu.':'Service saved.');await loadServices();
+ }catch(e){serviceStatus(e.code==='40001'?'This service changed on another device. Refresh Settings before trying again.':'Could not confirm the service change. Try again.',true)}
+ finally{serviceSaving=false;for(const id of ids)el(id).disabled=false}
+}
+el('openService').addEventListener('click',()=>openServiceForm());
+el('cancelService').addEventListener('click',closeServiceForm);
+el('archiveService').addEventListener('click',()=>void changeService(true));
+el('settingsServiceForm').addEventListener('submit',e=>{e.preventDefault();void changeService()});
 loadSettings();
 </script></body></html>
