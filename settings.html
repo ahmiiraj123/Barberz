@@ -6,33 +6,29 @@
 <title>Barberz Settings</title>
 <style>
 :root{color-scheme:light;--bg:#f4f5ef;--panel:#fff;--ink:#191b16;--muted:#666b60;--line:#e2e5db;--lime:#d8f36a}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}a{color:inherit}.page{max-width:1000px;margin:auto;padding:24px}.brand{display:flex;gap:12px;align-items:center;margin-bottom:20px}.logo{display:grid;place-items:center;width:43px;height:43px;border-radius:13px;background:var(--lime);font-weight:850}.brand strong{font-size:24px;letter-spacing:-.8px}.brand p{font-size:12px;color:var(--muted);margin:0}.nav{display:flex;gap:4px;flex-wrap:wrap;background:#eaede4;border-radius:12px;padding:4px;width:fit-content;margin-bottom:30px}.nav a{font-size:13px;padding:8px 12px;border-radius:8px;text-decoration:none;text-align:center}.nav [aria-current]{background:#fff;font-weight:750}.title{font-size:30px;line-height:1.15;margin:.2rem 0}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:1.25px;font-weight:800;color:var(--muted)}.muted{color:var(--muted)}.panel{background:#fff;padding:20px;border:1px solid var(--line);border-radius:16px;margin:16px 0}.panel h2{margin:0;font-size:19px}.panel p{margin:6px 0 13px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;padding:0;list-style:none}.chair{border:1px solid var(--line);border-radius:12px;padding:12px}.chair p{margin:4px 0 0}.button{display:inline-block;border:0;border-radius:9px;background:var(--ink);color:#fff;padding:10px 14px;font:inherit;font-weight:750;text-decoration:none;cursor:pointer}.button.secondary{color:var(--ink);background:#edf0e6}.button:disabled{opacity:.55;cursor:default}.row{display:flex;justify-content:space-between;align-items:center;gap:12px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}.field{font-weight:650;display:grid;gap:5px}input{min-width:0;border:1px solid #d7dcce;border-radius:9px;padding:10px 12px;font:inherit}input:focus,button:focus-visible,a:focus-visible{outline:2px solid #719414;outline-offset:2px}.status{min-height:1.4em;margin-top:12px}.error{color:#922e20}.actions{display:flex;gap:8px;flex-wrap:wrap}[hidden]{display:none!important}@media(max-width:560px){.page{padding:15px}.nav{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}.fields{grid-template-columns:1fr}.panel{padding:15px}}
-#staffList{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}#staffList .chair{overflow-wrap:anywhere}#staffList .button{margin-top:10px}</style>
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}a{color:inherit}.page{max-width:1000px;margin:auto;padding:24px}.brand{display:flex;gap:12px;align-items:center;margin-bottom:20px}.logo{display:grid;place-items:center;width:43px;height:43px;border-radius:13px;background:var(--lime);font-weight:850}.brand strong{font-size:24px;letter-spacing:-.8px}.brand p{font-size:12px;color:var(--muted);margin:0}.nav{display:flex;gap:4px;flex-wrap:wrap;background:#eaede4;border-radius:12px;padding:4px;width:fit-content;margin-bottom:30px}.nav a{font-size:13px;padding:8px 12px;border-radius:8px;text-decoration:none;text-align:center}.nav [aria-current]{background:#fff;font-weight:750}.title{font-size:30px;line-height:1.15;margin:.2rem 0}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:1.25px;font-weight:800;color:var(--muted)}.muted{color:var(--muted)}.panel{background:#fff;padding:20px;border:1px solid var(--line);border-radius:16px;margin:16px 0}.panel h2{margin:0;font-size:19px}.panel p{margin:6px 0 13px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;padding:0;list-style:none}.chair{border:1px solid var(--line);border-radius:12px;padding:12px}.chair p{margin:4px 0 0}.button{display:inline-block;border:0;border-radius:9px;background:var(--ink);color:#fff;padding:10px 14px;font:inherit;font-weight:750;text-decoration:none;cursor:pointer}.button.secondary{color:var(--ink);background:#edf0e6}.button:disabled{opacity:.55;cursor:default}.row{display:flex;justify-content:space-between;align-items:center;gap:12px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}.field{font-weight:650;display:grid;gap:5px}input{min-width:0;border:1px solid #d7dcce;border-radius:9px;padding:10px 12px;font:inherit}input:focus,button:focus-visible,a:focus-visible{outline:2px solid #719414;outline-offset:2px}.status{min-height:1.4em;margin-top:12px}.error{color:#922e20}.actions{display:flex;gap:8px;flex-wrap:wrap}[hidden]{display:none!important}@media(max-width:560px){.page{padding:15px}.brand{gap:7px}.brand strong{font-size:20px}.brand p{font-size:10px}.logo{width:34px;height:34px;flex:0 0 34px}.settings-header-actions .button{padding:8px;font-size:12px}.nav{display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr))}.fields{grid-template-columns:1fr}.panel{padding:15px}}
+#staffList{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}#staffList .chair{overflow-wrap:anywhere}#staffList .button{margin-top:10px}.top-actions,.settings-header-actions{display:flex;align-items:center;gap:8px}.settings-gear{width:40px;height:40px;flex:0 0 40px;display:inline-grid;place-items:center;border:1px solid #dce1d5;border-radius:10px;color:#252c1e;background:#fff;text-decoration:none}.settings-gear[hidden]{display:none!important}.settings-gear:hover,.settings-gear[aria-current="page"]{background:#eef4dc}.settings-gear:focus-visible{outline:2px solid #759126;outline-offset:2px}.settings-gear svg{width:20px;height:20px}.settings-header-actions{margin-left:auto;flex-shrink:0}.settings-header-actions button{white-space:nowrap}
+</style>
 </head>
 <body><div class="page">
-<header class="brand"><div class="logo" aria-hidden="true">B.</div><div><strong>barberz.</strong><p>Private shop management</p></div></header>
-<nav class="nav" aria-label="Admin navigation"><a href="admin.html">Admin Dashboard</a><a href="chairs.html">Chair control</a><a href="users.html">Users &amp; loyalty</a><a href="settings.html" aria-current="page">Settings</a></nav>
+<header class="brand"><div class="logo" aria-hidden="true">B.</div><div><strong>barberz.</strong><p>Private shop management</p></div><div class="settings-header-actions"><a href="settings.html" class="settings-gear" id="settingsShortcut" aria-label="Settings" title="Settings" aria-current="page" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.7 3.4h4.6l.7 2.4 2 .9 2.3-.9 2.3 4-1.6 1.7v2.2l1.6 1.7-2.3 4-2.3-.9-2 .9-.7 2.4H9.7L9 19.4l-2-.9-2.3.9-2.3-4L4 13.7v-2.2L2.4 9.8l2.3-4 2.3.9 2-.9z"/><circle cx="12" cy="12.6" r="3"/></svg></a><button type="button" id="settingsSignOut" class="button secondary" hidden>Sign out</button></div></header>
+<nav class="nav" aria-label="Admin navigation"><a href="admin.html">Admin Dashboard</a><a href="chairs.html">Chair control</a><a href="users.html">Users &amp; loyalty</a></nav>
 <main>
 <div class="eyebrow">Shop management</div><h1 class="title">Settings</h1>
 <section id="gate" class="panel" aria-live="polite"><p id="gateText">Checking staff access…</p><a id="signIn" class="button" href="admin.html" hidden>Back to Admin Dashboard</a></section>
 <section class="panel" id="chairsPanel" hidden aria-labelledby="chairsHeading">
-<div class="row"><div><h2 id="chairsHeading">Chairs</h2><p class="muted">Add a chair to the shop floor.</p></div><button type="button" id="openAddChair" class="button" aria-controls="newChair" aria-expanded="false">Add chair</button></div>
-<form id="newChair" hidden>
-<div class="fields"><label class="field">Chair number<input name="number" id="chairNumber" type="number" inputmode="numeric" min="1" max="2147483647" step="1" required></label>
-<label class="field">Barber name<input name="barber" type="text" maxlength="100" required placeholder="e.g. Alex"></label></div>
-<div class="actions"><button type="submit" id="saveChair" class="button">Save chair</button><button type="button" id="cancelChair" class="button secondary">Cancel</button></div>
-</form>
+<div class="row"><div><h2 id="chairsHeading">Chairs</h2><p class="muted">New chairs take the next number. Assign a barber later from Edit chair.</p></div><button type="button" id="openAddChair" class="button" hidden>Add chair</button></div>
 <p class="status" id="status" role="status" aria-live="polite"></p>
 <ul id="chairList" class="grid" aria-label="Existing chairs"></ul>
 </section>
 <section class="panel" id="staffPanel" hidden aria-labelledby="staffHeading">
-<div class="row"><div><h2 id="staffHeading">Staff</h2><p class="muted">Keep staff contact details here. These profiles do not create login accounts.</p></div><button type="button" class="button" id="openStaff" aria-controls="staffForm" aria-expanded="false">Add staff</button></div>
+<div class="row"><div><h2 id="staffHeading">Barbers</h2><p class="muted">Add or edit barber names and contact details. These profiles do not create login accounts.</p></div><button type="button" class="button" id="openStaff" aria-controls="staffForm" aria-expanded="false">Add barber</button></div>
 <form id="staffForm" hidden><div class="fields">
-<label class="field">Staff name<input name="full_name" id="staffName" type="text" maxlength="100" required autocomplete="off"></label>
+<label class="field">Barber name<input name="full_name" id="staffName" type="text" maxlength="100" required autocomplete="off"></label>
 <label class="field">Phone number<input name="phone" type="tel" maxlength="40" required autocomplete="off"></label>
 <label class="field">Email address<input name="email" type="email" maxlength="254" required autocomplete="off"></label></div>
-<div class="actions"><button type="submit" class="button" id="saveStaff">Save staff</button><button type="button" class="button secondary" id="cancelStaff">Cancel</button></div>
-</form><p class="status" id="staffStatus" role="status" aria-live="polite"></p><ul id="staffList" class="grid" aria-label="Staff profiles"></ul>
+<div class="actions"><button type="submit" class="button" id="saveStaff">Save barber</button><button type="button" class="button secondary" id="cancelStaff">Cancel</button></div>
+</form><p class="status" id="staffStatus" role="status" aria-live="polite"></p><ul id="staffList" class="grid" aria-label="Barber profiles"></ul>
 </section></main></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -53,27 +49,17 @@ function renderChairs(){
   line.append(title,meta);list.append(line);
  }
 }
-function showAdd(show){const f=el('newChair');f.hidden=!show;el('openAddChair').setAttribute('aria-expanded',String(show));if(show){setStatus('');el('chairNumber').focus()}else{f.reset();el('openAddChair').focus()}}
-function validateChair(number,barber,existing){
- if(!Number.isSafeInteger(number)||number<1||number>2147483647)return 'Enter a valid whole chair number.';
- if(!barber||barber.length>100)return 'Enter the barber name (up to 100 characters).';
- if(existing.some(c=>c.chair_number===number))return 'Chair '+number+' already exists.';
- return '';
-}
-async function addChair(e){
- e.preventDefault();if(!shopId||saving)return;
- const f=new FormData(e.currentTarget),number=Number(f.get('number')),barber=String(f.get('barber')||'').trim();
- const invalid=validateChair(number,barber,chairs);if(invalid)return setStatus(invalid,true);
- saving=true;el('saveChair').disabled=true;el('cancelChair').disabled=true;el('openAddChair').disabled=true;setStatus('Saving chair…');
+async function addNextChair(){
+ if(!shopId||!canManageStaff||saving)return;
+ saving=true;el('openAddChair').disabled=true;setStatus('Adding the next chair…');
  try{
-  const {data,error}=await db.from('chairs').insert({id:crypto.randomUUID(),shop_id:shopId,chair_number:number,barber_name:barber,status:'idle'}).select('chair_number,barber_name,status').single();
-  if(error){setStatus(error.code==='23505'?'Chair '+number+' already exists.':'Could not save the chair. Check your connection and staff access, then try again.',true);return}
-  if(!data)throw Error('missing inserted chair');
-  chairs.push(data);chairs.sort((a,b)=>a.chair_number-b.chair_number);
-  renderChairs();
-  el('openAddChair').disabled=false;showAdd(false);setStatus('Chair '+number+' added.');
- }catch(e){setStatus('Could not confirm the save. Refresh Settings before trying again.',true)}
- finally{saving=false;el('saveChair').disabled=false;el('cancelChair').disabled=false;el('openAddChair').disabled=false}
+  const r=await db.rpc('add_next_barberz_chair',{target_shop:shopId});
+  if(r.error)throw r.error;
+  const saved=r.data?.[0];if(!saved||!Number.isInteger(saved.chair_number))throw Error('Chair save not confirmed');
+  if(!chairs.some(x=>x.chair_number===saved.chair_number))chairs.push(saved);
+  chairs.sort((a,b)=>a.chair_number-b.chair_number);renderChairs();setStatus('Chair '+saved.chair_number+' added without a barber.');
+ }catch(e){setStatus('Could not confirm the new chair. Refresh Settings before trying again.',true)}
+ finally{saving=false;el('openAddChair').disabled=false}
 }
 async function loadSettings(){
  try{
@@ -88,6 +74,7 @@ async function loadSettings(){
   chairs=result.data||[];shopId=shop.data.id;
   renderChairs();el('gate').hidden=true;el('chairsPanel').hidden=false;
   canManageStaff=['owner','admin'].includes(member.data.role);
+  el('settingsShortcut').hidden=false;el('settingsSignOut').hidden=false;el('openAddChair').hidden=!canManageStaff;
   if(canManageStaff){el('staffPanel').hidden=false;await loadStaff();}
  }catch(e){showGate('Settings could not load. Refresh this page to try again.')}
 }
@@ -95,7 +82,7 @@ const staffFields='id,full_name,phone,email';
 function staffMessage(text,error=false){const status=el('staffStatus');status.textContent=text;status.classList.toggle('error',error)}
 function renderStaff(){
  const list=el('staffList');list.replaceChildren();
- if(!staffProfiles.length){const empty=document.createElement('li');empty.className='muted';empty.textContent='No staff profiles yet.';list.append(empty);return}
+ if(!staffProfiles.length){const empty=document.createElement('li');empty.className='muted';empty.textContent='No barber profiles yet.';list.append(empty);return}
  for(const staff of staffProfiles){
   const item=document.createElement('li'),name=document.createElement('strong'),phone=document.createElement('p'),email=document.createElement('p'),edit=document.createElement('button');
   item.className='chair';name.textContent=staff.full_name;
@@ -127,15 +114,19 @@ async function saveStaff(e){
   const {data,error}=await op.select(staffFields).single();
   if(error)return staffMessage(error.code==='23505'?'A staff profile already uses that email.':'Could not save the staff profile. Check your access and try again.',true);
   if(!data)throw Error('Staff save not confirmed');
-  staffProfiles=staffProfiles.filter(p=>p.id!==data.id).concat(data).sort((a,b)=>a.full_name.localeCompare(b.full_name));renderStaff();closeStaffForm();staffMessage(editId?'Staff profile updated.':'Staff profile added.');
+  staffProfiles=staffProfiles.filter(p=>p.id!==data.id).concat(data).sort((a,b)=>a.full_name.localeCompare(b.full_name));renderStaff();closeStaffForm();staffMessage(editId?'Barber profile updated.':'Barber profile added.');
  }catch(e){staffMessage('Could not confirm the save. Refresh Settings before trying again.',true)}
  finally{staffSaving=false;el('saveStaff').disabled=false;el('cancelStaff').disabled=false}
 }
 el('openStaff').addEventListener('click',()=>showStaffForm());
 el('cancelStaff').addEventListener('click',()=>{closeStaffForm();staffMessage('')});
 el('staffForm').addEventListener('submit',saveStaff);
-el('openAddChair').addEventListener('click',()=>showAdd(el('newChair').hidden));
-el('cancelChair').addEventListener('click',()=>{showAdd(false);setStatus('')});
-el('newChair').addEventListener('submit',addChair);
+el('openAddChair').addEventListener('click',addNextChair);
+el('settingsSignOut').addEventListener('click',async()=>{
+ const button=el('settingsSignOut');button.disabled=true;
+ const {error}=await db.auth.signOut();
+ if(!error){location.assign('admin.html');return}
+ setStatus('Could not sign out. Please try again.',true);button.disabled=false;
+});
 loadSettings();
 </script></body></html>

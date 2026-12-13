@@ -36,7 +36,7 @@ const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=
 const money=n=>'£'+Number(n||0).toFixed(2).replace(/\.00$/,'');
 const mins=n=>Math.max(0,Math.round(n))+' min';
 function save(){localStorage.setItem(KEY,JSON.stringify(state));render()}
-function fromDbChair(c){return {id:c.id,number:c.chair_number,barber:c.barber_name||('Barber '+c.chair_number),status:c.status||'idle'}}
+function fromDbChair(c){return {id:c.id,number:c.chair_number,barber:c.barber_name||'No barber assigned',status:c.status||'idle'}}
 function fromDbService(s){return {id:s.id,name:s.name,minutes:s.duration_minutes,price:s.price_pence/100}}
 function fromDbBooking(b,privateData){return {id:b.id,number:b.ticket_number,name:privateData?(b.customer_name||('Customer '+b.ticket_number)):('Customer '+b.ticket_number),phone:privateData?(b.customer_phone||''):'',services:b.service_ids||[],chairId:b.chair_id||null,status:b.status==='no_show'?'noshow':b.status,createdAt:Date.parse(b.created_at)||Date.now(),calledAt:b.called_at?Date.parse(b.called_at):null,startedAt:b.started_at?Date.parse(b.started_at):null,completedAt:b.completed_at?Date.parse(b.completed_at):null,totalPrice:privateData&&Number.isFinite(b.total_price_pence)?b.total_price_pence/100:undefined,loyaltyRewardType:b.loyalty_reward_type||null,loyaltyRewardLabel:b.loyalty_reward_label||'',loyaltyDiscountPence:Number(b.loyalty_discount_pence||0),loyaltyPointsClaimed:Number(b.loyalty_points_claimed||0)}}
 async function loadCloud(){if(cloudLoading){cloudReloadRequested=true;return}const previousStatuses=new Map((state.bookings||[]).map(b=>[b.id,b.status]));cloudLoading=true;try{
