@@ -9,6 +9,30 @@ function clipSamples(value){
  for(let i=0;i<out.length;i++){const j=i*2,v=raw.charCodeAt(j)|(raw.charCodeAt(j+1)<<8);out[i]=(v<<16>>16)/32768}
  return out;
 }
+// Clarify the quieter consonants in the male sample bank without shifting pitch or changing duration.
+function peaking(samples,hz,q,db){
+ const w=2*Math.PI*hz/SAMPLE_RATE,a=10**(db/40),alpha=Math.sin(w)/(2*q),cos=-2*Math.cos(w),a0=1+alpha/a;
+ const b0=(1+alpha*a)/a0,b1=cos/a0,b2=(1-alpha*a)/a0,a1=cos/a0,a2=(1-alpha/a)/a0;
+ let x1=0,x2=0,y1=0,y2=0;
+ for(let i=0;i<samples.length;i++){
+  const x=samples[i],y=b0*x+b1*x1+b2*x2-a1*y1-a2*y2;
+  samples[i]=y;x2=x1;x1=x;y2=y1;y1=y;
+ }
+}
+function clarifyMale(samples){
+ peaking(samples,360,0.8,-2.5);
+ peaking(samples,2550,0.83,4.8);
+ let energy=0;
+ for(const x of samples)energy+=x*x;
+ if(!energy)return samples;
+ const rms=Math.sqrt(energy/samples.length),gain=Math.min(1.45,Math.max(0.8,0.184/rms));
+ for(let i=0;i<samples.length;i++){
+  const x=samples[i]*gain,abs=Math.abs(x);
+  // Gentle peak knee leaves headroom, while keeping quiet speech linear.
+  samples[i]=abs<=0.72?x:Math.sign(x)*(0.72+0.19*(1-Math.exp(-(abs-0.72)/0.19)));
+ }
+ return samples;
+}
 function load(voice){
  const key=voiceKey(voice);
  if(!voices.has(key)){
@@ -17,7 +41,7 @@ function load(voice){
    const clips={};
    for(const name of ['prefix','middle','suffix','0','1','2','3','4','5','6','7','8','9']){
     if(typeof data[name]!=='string')throw Error('Invalid announcement clip');
-    clips[name]=clipSamples(data[name]);
+    const samples=clipSamples(data[name]);clips[name]=key==='male'?clarifyMale(samples):samples;
    }
    return clips;
   }).catch(e=>{voices.delete(key);throw e});
