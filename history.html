@@ -55,7 +55,7 @@
    const status=node("td"),badge=node("span",statuses[r.status]||"Unknown","badge");
    if(Object.hasOwn(statuses,r.status))badge.classList.add(r.status);status.append(badge);
    const p=r.total_price_pence;
-   tr.append(node("td",r.ticket_number==null?"—":String(r.ticket_number),"ticket"),name,node("td",r.service_summary||"—"),node("td",r.barber_name||"—"),status,node("td",displayTime(r.history_at),"appt-date"),node("td",p==null||!Number.isFinite(Number(p))?"—":money.format(Number(p)/100),"price"));const pay=node("td"),bill=node("td");pay.innerHTML=BarberzBills.select(r);bill.innerHTML=BarberzBills.button(r);tr.append(pay,bill);tbody.append(tr);
+   tr.append(node("td",r.ticket_number==null?"—":String(r.ticket_number),"ticket"),name,node("td",r.service_summary||"—"),node("td",r.barber_name||"—"),status,node("td",displayTime(r.history_at),"appt-date"),node("td",p==null||!Number.isFinite(Number(p))?"—":money.format(Number(p)/100),"price"));const pay=node("td"),bill=node("td");pay.innerHTML=BarberzBills.select(r);bill.innerHTML=BarberzBills.button(r);if(!registered&&Number.isSafeInteger(Number(r.ticket_number))){const link=node("button","Link Member ID","history-btn");link.type="button";link.style.marginTop="6px";link.onclick=async()=>{link.disabled=true;try{const {openBookingMemberLink}=await import("./booking-member-link.js?v=20261213-link-member");openBookingMemberLink({db,shop:shopId,ticket:Number(r.ticket_number),onLinked:()=>load(false)});}catch(e){message("Could not open member linking. Try again.",true)}finally{link.disabled=false}};name.append(link);}tr.append(pay,bill);tbody.append(tr);
   }
   $("resultsTable").hidden=!data.length;
  }
