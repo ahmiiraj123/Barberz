@@ -7,6 +7,8 @@
 <section class="history-card" id="historySection" aria-label="Past appointments" hidden>
 <form id="filterForm" class="filters"><label class="field">Search appointments<input type="search" id="search" maxlength="120" placeholder="Ticket, customer, barber or service"></label>
 <label class="field">Status<select id="status"><option value="all">All statuses</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="no_show">No-show</option></select></label>
+<label class="field">Date range<select id="range"><option value="1">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="custom">Custom dates</option></select></label>
+<label class="field" id="fromField" hidden>From<input type="date" id="fromDate"></label><label class="field" id="toField" hidden>To<input type="date" id="toDate"></label>
 <button class="history-btn primary" type="submit">Apply filters</button><button class="history-btn" id="clearFilters" type="button">Clear</button></form>
 <p id="resultsMessage" class="history-results muted" role="status" aria-live="polite"></p>
 <div class="history-table-wrap" id="resultsTable" hidden><table class="history-table" aria-label="Past appointments"><thead><tr><th scope="col">Ticket</th><th scope="col">Customer</th><th scope="col">Services</th><th scope="col">Barber</th><th scope="col">Status</th><th scope="col">Date &amp; time</th><th scope="col">Total</th></tr></thead><tbody id="rows"></tbody></table></div>
@@ -21,7 +23,13 @@
  const money=new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"});
  const date=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",dateStyle:"medium",timeStyle:"short"});
  const size=20;
- let shopId=null,offset=0,sequence=0,busy=false,total=0,filters={search:"",status:"all"};
+ const londonCalendar=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"});
+ function ukToday(){const parts=Object.fromEntries(londonCalendar.formatToParts(new Date()).map(p=>[p.type,p.value]));return parts.year+"-"+parts.month+"-"+parts.day}
+ function moveDay(day,delta){const date=new Date(day+"T00:00:00Z");date.setUTCDate(date.getUTCDate()+delta);return date.toISOString().slice(0,10)}
+ function selectedDates(){const range=$("range").value,today=ukToday();return range==="custom"?{from:$("fromDate").value,to:$("toDate").value}:{from:moveDay(today,1-Number(range)),to:today}}
+ function syncDateFields(){const custom=$("range").value==="custom";$("fromField").hidden=$("toField").hidden=!custom;$("fromDate").required=$("toDate").required=custom;for(const id of ["fromDate","toDate"]){if(!$(id).value)$(id).value=ukToday()}}
+
+ let shopId=null,offset=0,sequence=0,busy=false,total=0,filters={search:"",status:"all",...selectedDates()};
  function node(tag,text,className){const v=document.createElement(tag);if(text!==undefined)v.textContent=text;if(className)v.className=className;return v}
  function message(text,isError=false){$("resultsMessage").textContent=text;$("resultsMessage").classList.toggle("error",isError)}
  function showGate(text){shopId=null;sequence++;$("historySection").hidden=true;$("settingsShortcut").hidden=true;$("authToggle").hidden=true;$("gate").hidden=false;$("gate").textContent=text;$("rows").replaceChildren()}
@@ -52,7 +60,7 @@
   if(!shopId)return;
   const tag=++sequence;busy=true;syncPager();$("historySection").setAttribute("aria-busy","true");message("Loading past appointments…");
   try{
-   const {data,error}=await db.rpc("admin_past_appointments",{target_shop:shopId,search_text:filters.search,filter_status:filters.status,page_offset:offset,page_size:size});
+   const {data,error}=await db.rpc("admin_past_appointments_in_range",{target_shop:shopId,from_date:filters.from,to_date:filters.to,search_text:filters.search,filter_status:filters.status,page_offset:offset,page_size:size});
    if(tag!==sequence)return;
    if(error)throw error;
    const result=Array.isArray(data)?data:[];
@@ -63,9 +71,11 @@
   }catch(e){if(tag===sequence){total=0;rows([]);message("Could not load appointment history. Try applying the filters again.",true)}}
   finally{if(tag===sequence){busy=false;syncPager();$("historySection").setAttribute("aria-busy","false")}}
  }
- function applyFilters(){filters={search:$("search").value.trim(),status:$("status").value};offset=0;load()}
+ function applyFilters(){const dates=selectedDates(),span=(Date.parse(dates.to)-Date.parse(dates.from))/86400000;if(!Number.isFinite(span)||span<0||span>365){message("Choose a date range of up to 366 days.",true);return}filters={search:$("search").value.trim(),status:$("status").value,...dates};offset=0;load()}
+ $("range").addEventListener("change",()=>{syncDateFields();if($("range").value!=="custom")applyFilters()});
+ syncDateFields();
  $("filterForm").addEventListener("submit",e=>{e.preventDefault();applyFilters()});
- $("clearFilters").addEventListener("click",()=>{$("filterForm").reset();applyFilters();$("search").focus()});
+ $("clearFilters").addEventListener("click",()=>{$("filterForm").reset();syncDateFields();applyFilters();$("search").focus()});
  $("previousPage").addEventListener("click",()=>{if(!busy&&offset>=size){offset-=size;load()}});
  $("nextPage").addEventListener("click",()=>{if(!busy&&offset+size<total){offset+=size;load()}});
  $("authToggle").addEventListener("click",async()=>{try{const {error}=await db.auth.signOut();if(error)throw error;location.replace("admin.html?ui=staff-nav-2")}catch{message("Could not sign out. Try again.",true)}});
