@@ -38,3 +38,7 @@ body.chair-display-mode .barberz-staff-header{display:none!important}
 .barberz-settings-back{display:inline-block;margin:0 0 10px;color:#425b24;font-weight:700}
 body.chair-display-mode .barberz-staff-nav{display:none!important}
 @media(max-width:580px){.barberz-staff-nav{padding:12px 15px 0}.barberz-staff-tabs{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}.barberz-staff-tabs>a{font-size:12px}}
+
+/* Header shortcuts keep their tap targets without squeezing the brand on phones. */
+.barberz-staff-brand>div:last-child{min-width:0}
+@media(max-width:380px){.barberz-staff-actions{gap:6px}.barberz-staff-header .barberz-staff-action:not(.barberz-staff-gear){padding-inline:8px}.barberz-staff-caption{line-height:1.25}}
