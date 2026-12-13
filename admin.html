@@ -61,7 +61,7 @@ nav.nav[aria-label="Admin navigation"] button.active{
 <main id="app"></main><footer class="footer">BARBERZ · CLOUD QUEUE · POWERED BY SUPABASE</footer></div>
 <div id="modalRoot"></div><div id="toastRoot"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="ticket-call-audio.js?v=20261213-speed"></script>
+<script src="ticket-announcement-engine.js?v=20261213-voices"></script>
 <script>
 (function(){
 const KEY='barberz-cloud-v2';
@@ -87,7 +87,7 @@ function fromDbChair(c){return {id:c.id,staffId:c.staff_id||null,storedBarberNam
 function fromDbService(s){return {id:s.id,name:s.name,minutes:s.duration_minutes,price:s.price_pence/100}}
 function fromDbBooking(b,privateData){return {id:b.id,number:b.ticket_number,name:privateData?(b.customer_name||('Customer '+b.ticket_number)):('Customer '+b.ticket_number),phone:privateData?(b.customer_phone||''):'',services:b.service_ids||[],serviceSummary:b.service_summary||'',estimatedDuration:Number(b.estimated_duration_minutes)||20,barber:b.barber_name||'',chairId:b.chair_id||null,status:b.status==='no_show'?'noshow':b.status,createdAt:Date.parse(b.created_at)||Date.now(),calledAt:b.called_at?Date.parse(b.called_at):null,startedAt:b.started_at?Date.parse(b.started_at):null,completedAt:b.completed_at?Date.parse(b.completed_at):null,totalPrice:privateData&&Number.isFinite(b.total_price_pence)?b.total_price_pence/100:undefined,loyaltyRewardType:b.loyalty_reward_type||null,loyaltyPointsClaimed:Number(b.loyalty_points_claimed||0),loyaltyDiscountPence:Number(b.loyalty_discount_pence||0),loyaltyRewardLabel:b.loyalty_reward_label||'',bookedBy:b.booked_by||'customer'}}
 async function loadCloud(){if(cloudLoading)return;const requestedRevision=dashboardRevision;const previousStatuses=new Map((state.bookings||[]).map(b=>[b.id,b.status]));cloudLoading=true;try{
- const shopRes=await db.from('shops').select('id,name,bookings_open,call_speed_percent').eq('slug','barberz').single();if(shopRes.error)throw shopRes.error;
+ const shopRes=await db.from('shops').select('id,name,bookings_open,call_speed_percent,call_voice').eq('slug','barberz').single();if(shopRes.error)throw shopRes.error;
  const nextShopId=shopRes.data.id;
  const [chairRes,serviceRes,sessionRes]=await Promise.all([db.from('chairs').select('*').eq('shop_id',nextShopId).order('chair_number'),db.from('services').select('*').eq('shop_id',nextShopId).eq('active',true).order('created_at'),db.auth.getSession()]);
  if(chairRes.error)throw chairRes.error;if(serviceRes.error)throw serviceRes.error;
@@ -97,7 +97,7 @@ async function loadCloud(){if(cloudLoading)return;const requestedRevision=dashbo
  if(nextIsAdmin){const ap=await db.from('appointments').select('id,ticket_number,customer_name,customer_phone,service_ids,service_summary,estimated_duration_minutes,chair_id,barber_name,status,created_at,called_at,started_at,completed_at,total_price_pence,loyalty_reward_type,loyalty_points_claimed,loyalty_discount_pence,loyalty_reward_label,booked_by').eq('shop_id',nextShopId).order('ticket_number');if(ap.error)throw ap.error;nextBookings=(ap.data||[]).map(b=>fromDbBooking(b,true))}
  else {const q=await db.from('public_queue').select('*').eq('shop_id',nextShopId).order('ticket_number');if(q.error)throw q.error;nextBookings=(q.data||[]).map(b=>fromDbBooking(b,false))}
  if(nextIsAdmin&&(syncBusy||requestedRevision!==dashboardRevision)){scheduleCloudRefresh();return}
- shopId=nextShopId;state.shopName=shopRes.data.name;state.bookingsOpen=shopRes.data.bookings_open;dashboardCallSpeed=Number(shopRes.data.call_speed_percent)||100;authUser=nextAuthUser;isAdmin=nextIsAdmin;canManageDashboardStaff=nextCanManageStaff;state.chairs=nextChairs;state.services=nextServices;state.bookings=nextBookings;savedDashboard=isAdmin?dashboardSnapshot():null;
+ shopId=nextShopId;state.shopName=shopRes.data.name;state.bookingsOpen=shopRes.data.bookings_open;dashboardCallSpeed=Number(shopRes.data.call_speed_percent)||100;dashboardCallVoice=shopRes.data.call_voice==='male'?'male':'female';authUser=nextAuthUser;isAdmin=nextIsAdmin;canManageDashboardStaff=nextCanManageStaff;state.chairs=nextChairs;state.services=nextServices;state.bookings=nextBookings;savedDashboard=isAdmin?dashboardSnapshot():null;
  state.nextNumber=Math.max(1,...state.bookings.map(b=>b.number+1));if(!isAdmin){const called=state.bookings.find(b=>b.status==='called'&&previousStatuses.get(b.id)==='waiting');if(called)toast(ticket(called)+' is next — please get ready')}cloudError='';
  }catch(e){cloudError=e.message||'Unable to load cloud data';console.error(e)}finally{cloudLoading=false;render()}}
 function timeValue(v){return v?new Date(v).toISOString():null}
@@ -167,7 +167,7 @@ function reserveNext(c,b){
 // Pre-rendered announcement clips: mono 16-bit PCM, 16 kHz. No browser TTS service is required.
 
 const dashboardSoundKey='barberz-dashboard-sound';
-let dashboardCallSpeed=100;
+let dashboardCallSpeed=100,dashboardCallVoice='female';
 let dashboardSoundEnabled=false, dashboardSoundEnabling=false, dashboardAudioContext=null, dashboardAudioSource=null, dashboardAudioSequence=0;
 try{dashboardSoundEnabled=sessionStorage.getItem(dashboardSoundKey)==='yes'}catch(e){}
 function setDashboardSoundEnabled(enabled){
@@ -195,13 +195,14 @@ async function enableDashboardSounds(){
   const silent=ctx.createBufferSource();silent.buffer=ctx.createBuffer(1,128,ctx.sampleRate);
   silent.connect(ctx.destination);silent.onended=()=>silent.disconnect();silent.start();
   setDashboardSoundEnabled(true);
+  window.BarberzAnnouncements?.load(dashboardCallVoice).catch(()=>{});
   toast('Sounds enabled for this tab.');
  }catch(e){setDashboardSoundEnabled(false);toast('Sound could not be enabled. Check browser sound settings and try again.')}
  finally{dashboardSoundEnabling=false;render()}
 }
 function playDashboardBuffer(ctx,buffer){
  if(dashboardAudioSource){const prior=dashboardAudioSource;dashboardAudioSource=null;try{prior.stop()}catch(e){}prior.disconnect()}
- const source=window.BarberzCallAudio.source(ctx,buffer,dashboardCallSpeed);source.connect(ctx.destination);
+ const source=window.BarberzAnnouncements.source(ctx,buffer);source.connect(ctx.destination);
  source.onended=()=>{if(dashboardAudioSource===source)dashboardAudioSource=null;source.disconnect()};
  try{source.start();dashboardAudioSource=source}catch(e){source.disconnect();throw e}
 }
@@ -215,8 +216,12 @@ async function callDashboardNext(chairId,expectedTicketId){
   if(serial!==dashboardAudioSequence)return;
   const chair=state.chairs.find(x=>x.id===chairId),next=dashboardOffer(chair);
   if(!next||next.id!==expectedTicketId)return toast('The queue changed. Check the ticket and try again.');
-  playDashboardBuffer(ctx,window.BarberzCallAudio.buffer(ctx,next.number,chair.number));
-  if(next.status!=='called'){reserveNext(chair,next);save()}
+  const audio=await window.BarberzAnnouncements.buffer(ctx,next.number,chair.number,dashboardCallVoice,dashboardCallSpeed);
+  if(serial!==dashboardAudioSequence)return;
+  const currentChair=state.chairs.find(x=>x.id===chairId),currentTicket=dashboardOffer(currentChair);
+  if(!currentTicket||currentTicket.id!==expectedTicketId)return toast('The queue changed. Check the ticket and try again.');
+  playDashboardBuffer(ctx,audio);
+  if(currentTicket.status!=='called'){reserveNext(currentChair,currentTicket);save()}
   toast('Playing call for '+label);
  }catch(e){if(serial!==dashboardAudioSequence)return;setDashboardSoundEnabled(false);render();toast(label+' · Sound blocked. Tap Enable sounds and try again.')}
 }

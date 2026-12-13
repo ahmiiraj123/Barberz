@@ -9,7 +9,7 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}a{color:inherit}.page{width:100%;max-width:1440px;margin:0 auto;padding:24px}.page>main{max-width:1000px;margin:0}.brand{display:flex;gap:12px;align-items:center;margin-bottom:20px}.logo{display:grid;place-items:center;width:43px;height:43px;border-radius:13px;background:var(--lime);font-weight:850}.brand strong{font-size:24px;letter-spacing:-.8px}.brand p{font-size:12px;color:var(--muted);margin:0}.nav{display:flex;gap:4px;flex-wrap:wrap;background:#eaede4;border-radius:12px;padding:4px;width:fit-content;margin-bottom:30px}.nav a{font-size:13px;padding:8px 12px;border-radius:8px;text-decoration:none;text-align:center}.nav [aria-current]{background:#fff;font-weight:750}.title{font-size:30px;line-height:1.15;margin:.2rem 0}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:1.25px;font-weight:800;color:var(--muted)}.muted{color:var(--muted)}.panel{background:#fff;padding:20px;border:1px solid var(--line);border-radius:16px;margin:16px 0}.panel h2{margin:0;font-size:19px}.panel p{margin:6px 0 13px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;padding:0;list-style:none}.chair{border:1px solid var(--line);border-radius:12px;padding:12px}.chair p{margin:4px 0 0}.button{display:inline-block;border:0;border-radius:9px;background:var(--ink);color:#fff;padding:10px 14px;font:inherit;font-weight:750;text-decoration:none;cursor:pointer}.button.secondary{color:var(--ink);background:#edf0e6}.button:disabled{opacity:.55;cursor:default}.row{display:flex;justify-content:space-between;align-items:center;gap:12px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}.field{font-weight:650;display:grid;gap:5px}input{min-width:0;border:1px solid #d7dcce;border-radius:9px;padding:10px 12px;font:inherit}input:focus,button:focus-visible,a:focus-visible{outline:2px solid #719414;outline-offset:2px}.status{min-height:1.4em;margin-top:12px}.error{color:#922e20}.actions{display:flex;gap:8px;flex-wrap:wrap}[hidden]{display:none!important}@media(max-width:560px){.page{padding:15px}.brand{gap:7px}.brand strong{font-size:20px}.brand p{font-size:10px}.logo{width:34px;height:34px;flex:0 0 34px}.settings-header-actions .button{padding:8px;font-size:12px}.nav{display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr))}.fields{grid-template-columns:1fr}.panel{padding:15px}}
 #staffList{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}#staffList .chair{overflow-wrap:anywhere}#staffList .button{margin-top:10px}.top-actions,.settings-header-actions{display:flex;align-items:center;gap:8px}.settings-gear{width:40px;height:40px;flex:0 0 40px;display:inline-grid;place-items:center;border:1px solid #dce1d5;border-radius:10px;color:#252c1e;background:#fff;text-decoration:none}.settings-gear[hidden]{display:none!important}.settings-gear:hover,.settings-gear[aria-current="page"]{background:#eef4dc}.settings-gear:focus-visible{outline:2px solid #759126;outline-offset:2px}.settings-gear svg{width:20px;height:20px}.settings-header-actions{margin-left:auto;flex-shrink:0}.settings-header-actions button{white-space:nowrap}
 </style>
-<link rel="stylesheet" href="staff-header.css?v=20261213-shared-admin-nav"><style>#soundSpeed{display:block;width:min(100%,36rem);margin:10px 0 16px;accent-color:#597721}#soundSpeedValue{justify-self:start;font-weight:800}</style></head>
+<link rel="stylesheet" href="staff-header.css?v=20261213-shared-admin-nav"><style>#callVoice{font:inherit;padding:10px 12px;border:1px solid #d7dcce;border-radius:9px;background:#fff;width:min(100%,22rem);margin-bottom:10px}#soundSpeed{display:block;width:min(100%,36rem);margin:10px 0 16px;accent-color:#597721}#soundSpeedValue{justify-self:start;font-weight:800}</style></head>
 <body><header class="barberz-staff-header"><div class="barberz-staff-brand"><div class="barberz-staff-logo" aria-hidden="true">B.</div><div><div class="barberz-staff-name">barberz<span>.</span></div><div class="barberz-staff-caption">Private shop management</div></div></div><div class="barberz-staff-actions"><a href="settings.html?ui=staff-nav-2" class="barberz-staff-action barberz-staff-gear" id="settingsShortcut" aria-label="Settings" title="Settings" aria-current="page" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.7 3.4h4.6l.7 2.4 2 .9 2.3-.9 2.3 4-1.6 1.7v2.2l1.6 1.7-2.3 4-2.3-.9-2 .9-.7 2.4H9.7L9 19.4l-2-.9-2.3.9-2.3-4L4 13.7v-2.2L2.4 9.8l2.3-4 2.3.9 2-.9z"/><circle cx="12" cy="12.6" r="3"/></svg></a><button type="button" class="barberz-staff-action" id="authToggle" hidden>Sign out</button></div></header>
 <nav class="barberz-staff-nav" aria-label="Admin navigation"><div class="barberz-staff-tabs"><a href="admin.html?ui=staff-nav-2">Admin Dashboard</a><a href="chairs.html?ui=staff-nav-2">Chair Control</a></div></nav>
 <div class="page">
@@ -19,7 +19,7 @@
 <section id="gate" class="panel" aria-live="polite"><p id="gateText">Checking staff access…</p><a id="signIn" class="button" href="admin.html?ui=staff-nav-2" hidden>Back to Admin Dashboard</a></section>
 <section class="panel" id="loyaltyPanel" hidden aria-labelledby="loyaltyHeading"><div class="row"><div><h2 id="loyaltyHeading">Users &amp; Loyalty</h2><p class="muted">View customer accounts and manage loyalty rewards.</p></div><a href="users.html?ui=staff-nav-2" class="button secondary">Open Users &amp; Loyalty</a></div></section>
 <section class="panel" id="reportsPanel" hidden aria-labelledby="reportsHeading"><h2 id="reportsHeading">History &amp; reports</h2><p class="muted">Past bookings, completed visits and barber performance.</p><div class="actions"><a href="history.html?ui=shop-reports" class="button secondary">Customer history</a><a href="stats.html?ui=shop-reports" class="button secondary">Stats &amp; reports</a></div></section>
-<section class="panel" id="soundPanel" hidden aria-labelledby="soundHeading"><h2 id="soundHeading">Call announcement sound</h2><p class="muted">Set the announcement speed for the shop. Test it here before saving.</p><form id="speedForm"><label class="field" for="soundSpeed">Speed <output id="soundSpeedValue" for="soundSpeed">100%</output></label><input id="soundSpeed" type="range" min="75" max="150" step="1" value="100"><div class="actions"><button type="button" id="testSound" class="button secondary">Test sound</button><button type="submit" id="saveSpeed" class="button">Save speed</button></div></form><p class="status" id="soundStatus" role="status" aria-live="polite"></p></section>
+<section class="panel" id="soundPanel" hidden aria-labelledby="soundHeading"><h2 id="soundHeading">Call announcement sound</h2><p class="muted">Choose the shop’s announcement voice and speed. Changing speed does not change pitch.</p><form id="speedForm"><label class="field" for="callVoice">Announcement voice<select id="callVoice"><option value="female">Female voice</option><option value="male">Male voice</option></select></label><label class="field" for="soundSpeed">Speed <output id="soundSpeedValue" for="soundSpeed">100%</output></label><input id="soundSpeed" type="range" min="75" max="150" step="1" value="100"><div class="actions"><button type="button" id="testSound" class="button secondary">Test sound</button><button type="submit" id="saveSpeed" class="button">Save voice and speed</button></div></form><p class="status" id="soundStatus" role="status" aria-live="polite"></p></section>
 <section class="panel" id="chairsPanel" hidden aria-labelledby="chairsHeading">
 <div class="row"><div><h2 id="chairsHeading">Chairs</h2><p class="muted">New chairs take the next number. Assign a barber later from Edit chair.</p></div><button type="button" id="openAddChair" class="button" hidden>Add chair</button></div>
 <p class="status" id="status" role="status" aria-live="polite"></p>
@@ -35,7 +35,7 @@
 </form><p class="status" id="staffStatus" role="status" aria-live="polite"></p><ul id="staffList" class="grid" aria-label="Barber profiles"></ul>
 </section></main></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="ticket-call-audio.js?v=20261213-speed"></script>
+<script src="ticket-announcement-engine.js?v=20261213-voices"></script>
 <script>
 const db=window.supabase.createClient('https://rbaavcndlqzlykjpvgut.supabase.co','sb_publishable_SeUI225CxxQmNl_rxq0U6g_zv2kg3df');
 const el=id=>document.getElementById(id);
@@ -70,7 +70,7 @@ async function loadSettings(){
  try{
   const session=await db.auth.getSession(),user=session.data?.session?.user;
   if(!user)return showGate('Sign in from Admin Dashboard to open shop settings.');
-  const shop=await db.from('shops').select('id,call_speed_percent').eq('slug','barberz').single();
+  const shop=await db.from('shops').select('id,call_speed_percent,call_voice').eq('slug','barberz').single();
   if(shop.error||!shop.data)throw Error('shop unavailable');
   const member=await db.from('shop_members').select('role').eq('shop_id',shop.data.id).eq('user_id',user.id).maybeSingle();
   if(member.error||!member.data)return showGate('This account does not have access to shop settings.');
@@ -80,7 +80,7 @@ async function loadSettings(){
   renderChairs();el('gate').hidden=true;el('chairsPanel').hidden=false;el('loyaltyPanel').hidden=false;
   canManageStaff=['owner','admin'].includes(member.data.role);
   el('settingsShortcut').hidden=false;el('authToggle').hidden=false;el('openAddChair').hidden=!canManageStaff;
-  if(canManageStaff){el('reportsPanel').hidden=false;el('soundPanel').hidden=false;el('staffPanel').hidden=false;el('soundSpeed').value=String(shop.data.call_speed_percent||100);renderCallSpeed();await loadStaff();}else{el('loyaltyPanel').hidden=true;}
+  if(canManageStaff){el('reportsPanel').hidden=false;el('soundPanel').hidden=false;el('staffPanel').hidden=false;el('soundSpeed').value=String(shop.data.call_speed_percent||100);el('callVoice').value=shop.data.call_voice==='male'?'male':'female';renderCallSpeed();await loadStaff();}else{el('loyaltyPanel').hidden=true;}
  }catch(e){showGate('Settings could not load. Refresh this page to try again.')}
 }
 const staffFields='id,full_name,phone,email,is_active';
@@ -150,20 +150,20 @@ function speedStatus(text){el('soundStatus').textContent=text}
 el('soundSpeed').addEventListener('input',renderCallSpeed);
 el('speedForm').addEventListener('submit',async e=>{
  e.preventDefault();if(!canManageStaff||!shopId||el('saveSpeed').disabled)return;
- const speed=Number(el('soundSpeed').value),button=el('saveSpeed');button.disabled=true;
+ const speed=Number(el('soundSpeed').value),voice=el('callVoice').value,button=el('saveSpeed');button.disabled=true;
  try{
-  const r=await db.rpc('admin_set_barber_call_speed',{target_shop:shopId,speed_percent:speed});
-  if(r.error||r.data!==speed)throw r.error||Error('unconfirmed');
-  speedStatus('Speed saved at '+speed+'%.');
- }catch(e){speedStatus('Could not save the speed. Try again.')}
+  const r=await db.rpc('admin_set_barber_call_audio',{target_shop:shopId,speed_percent:speed,voice_name:voice});
+  if(r.error||r.data?.speed!==speed||r.data?.voice!==voice)throw r.error||Error('unconfirmed');
+  speedStatus('Saved '+(voice==='male'?'male':'female')+' voice at '+speed+'%.');
+ }catch(e){speedStatus('Could not save the voice and speed. Try again.')}
  finally{button.disabled=false}
 });
 el('testSound').addEventListener('click',async()=>{
  if(!canManageStaff)return;
- const sequence=++previewSequence,speed=Number(el('soundSpeed').value);
+ const sequence=++previewSequence,speed=Number(el('soundSpeed').value),voice=el('callVoice').value;
  try{
   const AudioClass=window.AudioContext||window.webkitAudioContext;
-  if(!AudioClass||!window.BarberzCallAudio)throw Error('Audio unavailable');
+  if(!AudioClass||!window.BarberzAnnouncements)throw Error('Audio unavailable');
   previewContext ||= new AudioClass();
   if(previewContext.state!=='running'){
    let timer;try{await Promise.race([previewContext.resume(),new Promise((_,fail)=>{timer=setTimeout(fail,2400)})])}finally{clearTimeout(timer)}
@@ -171,9 +171,11 @@ el('testSound').addEventListener('click',async()=>{
   if(sequence!==previewSequence)return;
   if(previewContext.state!=='running')throw Error('Audio unavailable');
   if(previewSource){const prior=previewSource;previewSource=null;try{prior.stop()}catch(e){}}
-  const sample=window.BarberzCallAudio.buffer(previewContext,85,1),source=window.BarberzCallAudio.source(previewContext,sample,speed);
+  const sample=await window.BarberzAnnouncements.buffer(previewContext,85,1,voice,speed);
+  if(sequence!==previewSequence)return;
+  const source=window.BarberzAnnouncements.source(previewContext,sample);
   source.connect(previewContext.destination);source.onended=()=>{source.disconnect();if(previewSource===source)previewSource=null;};
-  source.start();previewSource=source;speedStatus('Playing sample at '+speed+'% · Test only, no booking is called.');
+  source.start();previewSource=source;speedStatus('Playing '+(voice==='male'?'male':'female')+' voice sample at '+speed+'% · Test only, no booking is called.');
  }catch(e){if(sequence===previewSequence)speedStatus('Sound could not play. Check your browser or device sound settings, then try again.')}
 });
 el('openStaff').addEventListener('click',()=>showStaffForm());
