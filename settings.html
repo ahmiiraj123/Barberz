@@ -7,7 +7,7 @@
 <style>
 :root{color-scheme:light;--bg:#f4f5ef;--panel:#fff;--ink:#191b16;--muted:#666b60;--line:#e2e5db;--lime:#d8f36a}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}a{color:inherit}.page{max-width:1000px;margin:auto;padding:24px}.brand{display:flex;gap:12px;align-items:center;margin-bottom:20px}.logo{display:grid;place-items:center;width:43px;height:43px;border-radius:13px;background:var(--lime);font-weight:850}.brand strong{font-size:24px;letter-spacing:-.8px}.brand p{font-size:12px;color:var(--muted);margin:0}.nav{display:flex;gap:4px;flex-wrap:wrap;background:#eaede4;border-radius:12px;padding:4px;width:fit-content;margin-bottom:30px}.nav a{font-size:13px;padding:8px 12px;border-radius:8px;text-decoration:none;text-align:center}.nav [aria-current]{background:#fff;font-weight:750}.title{font-size:30px;line-height:1.15;margin:.2rem 0}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:1.25px;font-weight:800;color:var(--muted)}.muted{color:var(--muted)}.panel{background:#fff;padding:20px;border:1px solid var(--line);border-radius:16px;margin:16px 0}.panel h2{margin:0;font-size:19px}.panel p{margin:6px 0 13px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;padding:0;list-style:none}.chair{border:1px solid var(--line);border-radius:12px;padding:12px}.chair p{margin:4px 0 0}.button{display:inline-block;border:0;border-radius:9px;background:var(--ink);color:#fff;padding:10px 14px;font:inherit;font-weight:750;text-decoration:none;cursor:pointer}.button.secondary{color:var(--ink);background:#edf0e6}.button:disabled{opacity:.55;cursor:default}.row{display:flex;justify-content:space-between;align-items:center;gap:12px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}.field{font-weight:650;display:grid;gap:5px}input{min-width:0;border:1px solid #d7dcce;border-radius:9px;padding:10px 12px;font:inherit}input:focus,button:focus-visible,a:focus-visible{outline:2px solid #719414;outline-offset:2px}.status{min-height:1.4em;margin-top:12px}.error{color:#922e20}.actions{display:flex;gap:8px;flex-wrap:wrap}[hidden]{display:none!important}@media(max-width:560px){.page{padding:15px}.nav{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}.fields{grid-template-columns:1fr}.panel{padding:15px}}
-</style>
+#staffList{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}#staffList .chair{overflow-wrap:anywhere}#staffList .button{margin-top:10px}</style>
 </head>
 <body><div class="page">
 <header class="brand"><div class="logo" aria-hidden="true">B.</div><div><strong>barberz.</strong><p>Private shop management</p></div></header>
@@ -25,12 +25,20 @@
 <p class="status" id="status" role="status" aria-live="polite"></p>
 <ul id="chairList" class="grid" aria-label="Existing chairs"></ul>
 </section>
-</main></div>
+<section class="panel" id="staffPanel" hidden aria-labelledby="staffHeading">
+<div class="row"><div><h2 id="staffHeading">Staff</h2><p class="muted">Keep staff contact details here. These profiles do not create login accounts.</p></div><button type="button" class="button" id="openStaff" aria-controls="staffForm" aria-expanded="false">Add staff</button></div>
+<form id="staffForm" hidden><div class="fields">
+<label class="field">Staff name<input name="full_name" id="staffName" type="text" maxlength="100" required autocomplete="off"></label>
+<label class="field">Phone number<input name="phone" type="tel" maxlength="40" required autocomplete="off"></label>
+<label class="field">Email address<input name="email" type="email" maxlength="254" required autocomplete="off"></label></div>
+<div class="actions"><button type="submit" class="button" id="saveStaff">Save staff</button><button type="button" class="button secondary" id="cancelStaff">Cancel</button></div>
+</form><p class="status" id="staffStatus" role="status" aria-live="polite"></p><ul id="staffList" class="grid" aria-label="Staff profiles"></ul>
+</section></main></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const db=window.supabase.createClient('https://rbaavcndlqzlykjpvgut.supabase.co','sb_publishable_SeUI225CxxQmNl_rxq0U6g_zv2kg3df');
 const el=id=>document.getElementById(id);
-let shopId=null,chairs=[],saving=false;
+let shopId=null,chairs=[],saving=false,staffProfiles=[],canManageStaff=false,staffEditing=null,staffSaving=false;
 function setStatus(text,error=false){const elStatus=el('status');elStatus.textContent=text;elStatus.classList.toggle('error',error)}
 function showGate(text){el('gate').hidden=false;el('gateText').textContent=text;el('signIn').hidden=false;el('chairsPanel').hidden=true}
 function renderChairs(){
@@ -79,8 +87,53 @@ async function loadSettings(){
   if(result.error)throw Error('chairs unavailable');
   chairs=result.data||[];shopId=shop.data.id;
   renderChairs();el('gate').hidden=true;el('chairsPanel').hidden=false;
+  canManageStaff=['owner','admin'].includes(member.data.role);
+  if(canManageStaff){el('staffPanel').hidden=false;await loadStaff();}
  }catch(e){showGate('Settings could not load. Refresh this page to try again.')}
 }
+const staffFields='id,full_name,phone,email';
+function staffMessage(text,error=false){const status=el('staffStatus');status.textContent=text;status.classList.toggle('error',error)}
+function renderStaff(){
+ const list=el('staffList');list.replaceChildren();
+ if(!staffProfiles.length){const empty=document.createElement('li');empty.className='muted';empty.textContent='No staff profiles yet.';list.append(empty);return}
+ for(const staff of staffProfiles){
+  const item=document.createElement('li'),name=document.createElement('strong'),phone=document.createElement('p'),email=document.createElement('p'),edit=document.createElement('button');
+  item.className='chair';name.textContent=staff.full_name;
+  phone.className=email.className='muted';phone.textContent='Phone: '+staff.phone;email.textContent='Email: '+staff.email;
+  edit.type='button';edit.className='button secondary';edit.textContent='Edit';edit.setAttribute('aria-label','Edit '+staff.full_name);edit.addEventListener('click',()=>showStaffForm(staff));
+  item.append(name,phone,email,edit);list.append(item);
+ }
+}
+async function loadStaff(){
+ try{
+  const r=await db.from('staff_profiles').select(staffFields).eq('shop_id',shopId).order('full_name');
+  if(r.error)throw r.error;staffProfiles=r.data||[];renderStaff();
+ }catch(e){staffMessage('Could not load staff profiles. Refresh Settings to try again.',true)}
+}
+function closeStaffForm(){staffEditing=null;el('staffForm').reset();el('staffForm').hidden=true;el('openStaff').setAttribute('aria-expanded','false');el('openStaff').focus()}
+function showStaffForm(staff=null){
+ if(!canManageStaff||staffSaving)return;const f=el('staffForm');f.reset();staffEditing=staff?.id||null;
+ if(staff){for(const k of ['full_name','phone','email'])f.elements.namedItem(k).value=staff[k]}
+ el('openStaff').setAttribute('aria-expanded','true');f.hidden=false;staffMessage('');el('staffName').focus();
+}
+async function saveStaff(e){
+ e.preventDefault();if(!canManageStaff||!shopId||staffSaving)return;
+ const fd=new FormData(e.currentTarget),full_name=String(fd.get('full_name')||'').trim(),phone=String(fd.get('phone')||'').trim(),email=String(fd.get('email')||'').trim().toLowerCase();
+ if(!full_name||full_name.length>100||phone.replace(/\D/g,'').length<3||phone.length>40||!email||email.length>254)return staffMessage('Enter a name, phone number, and valid email address.',true);
+ const editId=staffEditing;staffSaving=true;el('saveStaff').disabled=true;el('cancelStaff').disabled=true;staffMessage('Saving staff profile…');
+ try{
+  const table=db.from('staff_profiles');
+  const op=editId?table.update({full_name,phone,email}).eq('id',editId).eq('shop_id',shopId):table.insert({shop_id:shopId,full_name,phone,email});
+  const {data,error}=await op.select(staffFields).single();
+  if(error)return staffMessage(error.code==='23505'?'A staff profile already uses that email.':'Could not save the staff profile. Check your access and try again.',true);
+  if(!data)throw Error('Staff save not confirmed');
+  staffProfiles=staffProfiles.filter(p=>p.id!==data.id).concat(data).sort((a,b)=>a.full_name.localeCompare(b.full_name));renderStaff();closeStaffForm();staffMessage(editId?'Staff profile updated.':'Staff profile added.');
+ }catch(e){staffMessage('Could not confirm the save. Refresh Settings before trying again.',true)}
+ finally{staffSaving=false;el('saveStaff').disabled=false;el('cancelStaff').disabled=false}
+}
+el('openStaff').addEventListener('click',()=>showStaffForm());
+el('cancelStaff').addEventListener('click',()=>{closeStaffForm();staffMessage('')});
+el('staffForm').addEventListener('submit',saveStaff);
 el('openAddChair').addEventListener('click',()=>showAdd(el('newChair').hidden));
 el('cancelChair').addEventListener('click',()=>{showAdd(false);setStatus('')});
 el('newChair').addEventListener('submit',addChair);
