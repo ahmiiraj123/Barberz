@@ -280,7 +280,7 @@ function openBooking(customer){
  if(!state.bookingsOpen){toast('Bookings are closed right now');return}
  if(!customer&&(!isAdmin||!shopId)){toast('Staff access is required');return}
  const contact='<div class="form-grid" id="bookingGuestFields"><div class="field"><label for="bookingName">Customer name</label><input id="bookingName" name="name" required placeholder="Full name"></div><div class="field"><label for="bookingPhone">Phone (optional)</label><input id="bookingPhone" name="phone" type="tel" placeholder="Mobile number"></div></div>';
- const customerType=customer?'':'<div class="field" style="margin-bottom:14px"><label for="bookingCustomerType">Who is the booking for?</label><select id="bookingCustomerType" name="customerType" required><option value="">Choose customer type</option><option value="registered">Registered user</option><option value="unregistered">Unregistered customer</option></select></div><div class="field" id="bookingUserFields" hidden><label for="bookingUserId">Customer User ID</label><input id="bookingUserId" name="userId" type="text" autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="bookingUserHint"><small id="bookingUserHint">Copy the User ID from the customer’s Profile or from Settings → Users &amp; Loyalty. Points are added when service is completed.</small></div>';
+ const customerType=customer?'':'<div class="field" style="margin-bottom:14px"><label for="bookingCustomerType">Who is the booking for?</label><select id="bookingCustomerType" name="customerType" required><option value="">Choose customer type</option><option value="registered">Registered user</option><option value="unregistered">Unregistered customer</option></select></div><div class="field" id="bookingUserFields" hidden><label for="bookingUserId">Customer Member ID</label><input id="bookingUserId" name="userId" type="text" placeholder="K4P-9Q2" maxlength="36" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="bookingUserHint"><small id="bookingUserHint">Enter the six-character ID from the customer header or Settings → Users &amp; Loyalty. The dash is optional. Points are added when service is completed.</small></div>';
  modal(customer?'Book a visit':'Create appointment','<form id="bookingForm">'+customerType+contact+(!customer?'<p id="bookingGuestNote" class="muted" hidden>Unregistered bookings do not earn loyalty points.</p>':'')+'<div class="field" style="margin-top:13px"><label>Choose services</label><div class="check-services">'+state.services.map(s=>'<label class="check-service"><input type="checkbox" name="services" value="'+s.id+'"><span><strong>'+esc(s.name)+'</strong><br><small>'+s.minutes+' min</small></span><b>'+money(s.price)+'</b></label>').join('')+'</div></div><div class="field"><label for="bookingChair">Preferred barber</label><select id="bookingChair" name="chair"><option value="">Any available barber (first suitable chair)</option>'+state.chairs.map(c=>'<option value="'+c.id+'">Chair '+c.number+' · '+esc(c.barber)+(c.status==='unavailable'?' (temporarily unavailable — queue booking)':'')+'</option>').join('')+'</select></div><p id="bookingMessage" class="muted" role="status" aria-live="polite"></p><button class="btn btn-dark" style="width:100%;margin-top:12px" type="submit">Confirm booking</button></form>');
  const form=$('#bookingForm'),choose=$('#bookingCustomerType'),idField=$('#bookingUserId'),message=$('#bookingMessage'),button=form.querySelector('[type="submit"]');
  function toggle(){
@@ -296,15 +296,18 @@ function openBooking(customer){
   const f=new FormData(form),ids=f.getAll('services'),c=f.get('chair')||null;
   const kind=String(f.get('customerType')||''),target=String(f.get('userId')||'').trim();
   if(!customer&&!['registered','unregistered'].includes(kind)){message.textContent='Choose Registered or Unregistered.';return;}
-  if(!customer&&kind==='registered'&&!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(target)){message.textContent='Enter a valid customer User ID.';idField.focus();return;}
+  if(!customer&&kind==='registered'){
+   const normalized=target.toUpperCase().replace(/[\s-]/g,'').replace(/O/g,'0').replace(/[IL]/g,'1');
+   if(!/^[0-9A-HJKMNP-TV-Z]{6}$/.test(normalized)&&!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(target)){message.textContent='Enter the six-character customer Member ID.';idField.focus();return;}
+  }
   if(!ids.length){message.textContent='Choose at least one service.';return;}
   if(c&&!state.chairs.some(x=>x.id===c)){message.textContent='That chair could not be found.';return;}
   if(ids.some(id=>!service(id))){message.textContent='One or more services are no longer available.';return;}
   const args={target_shop:shopId,customer:String(f.get('name')||'').trim(),phone:String(f.get('phone')||'').trim(),selected_services:ids,preferred_chair:c};
-  if(!customer){args.booking_kind=kind;args.target_customer=kind==='registered'?target:null;}
+  if(!customer){args.booking_kind=kind;args.member_id=kind==='registered'?target:null;}
   button.disabled=true;message.textContent='Saving booking…';
   try{
-   const result=await db.rpc(customer?'create_public_booking':'create_admin_booking',args);
+   const result=await db.rpc(customer?'create_public_booking':'create_admin_booking_by_member_id',args);
    if(result.error){message.textContent=result.error.message||'Booking could not be created.';return;}
    const created=result.data?.[0];
    if(!Number.isInteger(created?.assigned_ticket)){message.textContent='Could not confirm the booking. Check the queue before trying again.';return;}
