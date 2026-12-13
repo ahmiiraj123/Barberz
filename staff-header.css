@@ -25,3 +25,16 @@ body.chair-display-mode .barberz-staff-header{display:none!important}
  .barberz-staff-header .barberz-staff-action{padding:0 9px;font-size:12px}
  .barberz-staff-header .barberz-staff-gear{padding:0}
 }
+
+/* Keep navigation aligned with the shared header, not the page-specific content wrapper. */
+.barberz-staff-nav,.barberz-staff-nav *{box-sizing:border-box}
+.barberz-staff-nav{width:100%;max-width:1440px;margin:0 auto;padding:16px 24px 0;color:#252c1e;font:700 13px/1.2 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.barberz-staff-tabs{display:inline-grid;grid-template-columns:repeat(2,minmax(136px,1fr));gap:4px;max-width:100%;padding:4px;border-radius:12px;background:#e9ece3}
+.barberz-staff-tabs>a{display:flex;align-items:center;justify-content:center;min-height:38px;padding:7px 13px;border-radius:9px;color:#50594a;text-align:center;text-decoration:none;white-space:nowrap}
+.barberz-staff-tabs>a[aria-current="page"]{background:#fff;color:#202719;box-shadow:0 1px 3px #0001}
+.barberz-staff-tabs>a:hover{background:#f5f7f0}
+.barberz-staff-tabs>a:focus-visible,.barberz-settings-back:focus-visible{outline:2px solid #759126;outline-offset:2px}
+.barberz-staff-gear[aria-current]{background:#eef4dc}
+.barberz-settings-back{display:inline-block;margin:0 0 10px;color:#425b24;font-weight:700}
+body.chair-display-mode .barberz-staff-nav{display:none!important}
+@media(max-width:580px){.barberz-staff-nav{padding:12px 15px 0}.barberz-staff-tabs{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}.barberz-staff-tabs>a{font-size:12px}}

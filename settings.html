@@ -9,13 +9,15 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}a{color:inherit}.page{max-width:1000px;margin:auto;padding:24px}.brand{display:flex;gap:12px;align-items:center;margin-bottom:20px}.logo{display:grid;place-items:center;width:43px;height:43px;border-radius:13px;background:var(--lime);font-weight:850}.brand strong{font-size:24px;letter-spacing:-.8px}.brand p{font-size:12px;color:var(--muted);margin:0}.nav{display:flex;gap:4px;flex-wrap:wrap;background:#eaede4;border-radius:12px;padding:4px;width:fit-content;margin-bottom:30px}.nav a{font-size:13px;padding:8px 12px;border-radius:8px;text-decoration:none;text-align:center}.nav [aria-current]{background:#fff;font-weight:750}.title{font-size:30px;line-height:1.15;margin:.2rem 0}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:1.25px;font-weight:800;color:var(--muted)}.muted{color:var(--muted)}.panel{background:#fff;padding:20px;border:1px solid var(--line);border-radius:16px;margin:16px 0}.panel h2{margin:0;font-size:19px}.panel p{margin:6px 0 13px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;padding:0;list-style:none}.chair{border:1px solid var(--line);border-radius:12px;padding:12px}.chair p{margin:4px 0 0}.button{display:inline-block;border:0;border-radius:9px;background:var(--ink);color:#fff;padding:10px 14px;font:inherit;font-weight:750;text-decoration:none;cursor:pointer}.button.secondary{color:var(--ink);background:#edf0e6}.button:disabled{opacity:.55;cursor:default}.row{display:flex;justify-content:space-between;align-items:center;gap:12px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}.field{font-weight:650;display:grid;gap:5px}input{min-width:0;border:1px solid #d7dcce;border-radius:9px;padding:10px 12px;font:inherit}input:focus,button:focus-visible,a:focus-visible{outline:2px solid #719414;outline-offset:2px}.status{min-height:1.4em;margin-top:12px}.error{color:#922e20}.actions{display:flex;gap:8px;flex-wrap:wrap}[hidden]{display:none!important}@media(max-width:560px){.page{padding:15px}.brand{gap:7px}.brand strong{font-size:20px}.brand p{font-size:10px}.logo{width:34px;height:34px;flex:0 0 34px}.settings-header-actions .button{padding:8px;font-size:12px}.nav{display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr))}.fields{grid-template-columns:1fr}.panel{padding:15px}}
 #staffList{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}#staffList .chair{overflow-wrap:anywhere}#staffList .button{margin-top:10px}.top-actions,.settings-header-actions{display:flex;align-items:center;gap:8px}.settings-gear{width:40px;height:40px;flex:0 0 40px;display:inline-grid;place-items:center;border:1px solid #dce1d5;border-radius:10px;color:#252c1e;background:#fff;text-decoration:none}.settings-gear[hidden]{display:none!important}.settings-gear:hover,.settings-gear[aria-current="page"]{background:#eef4dc}.settings-gear:focus-visible{outline:2px solid #759126;outline-offset:2px}.settings-gear svg{width:20px;height:20px}.settings-header-actions{margin-left:auto;flex-shrink:0}.settings-header-actions button{white-space:nowrap}
 </style>
-<link rel="stylesheet" href="staff-header.css?v=20261213-shared-header"></head>
+<link rel="stylesheet" href="staff-header.css?v=20261213-shared-admin-nav"></head>
 <body><header class="barberz-staff-header"><div class="barberz-staff-brand"><div class="barberz-staff-logo" aria-hidden="true">B.</div><div><div class="barberz-staff-name">barberz<span>.</span></div><div class="barberz-staff-caption">Private shop management</div></div></div><div class="barberz-staff-actions"><a href="settings.html" class="barberz-staff-action barberz-staff-gear" id="settingsShortcut" aria-label="Settings" title="Settings" aria-current="page" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.7 3.4h4.6l.7 2.4 2 .9 2.3-.9 2.3 4-1.6 1.7v2.2l1.6 1.7-2.3 4-2.3-.9-2 .9-.7 2.4H9.7L9 19.4l-2-.9-2.3.9-2.3-4L4 13.7v-2.2L2.4 9.8l2.3-4 2.3.9 2-.9z"/><circle cx="12" cy="12.6" r="3"/></svg></a><button type="button" class="barberz-staff-action" id="authToggle" hidden>Sign out</button></div></header>
+<nav class="barberz-staff-nav" aria-label="Admin navigation"><div class="barberz-staff-tabs"><a href="admin.html">Admin Dashboard</a><a href="chairs.html">Chair Control</a></div></nav>
 <div class="page">
-<nav class="nav" aria-label="Admin navigation"><a href="admin.html">Admin Dashboard</a><a href="chairs.html">Chair control</a><a href="users.html">Users &amp; loyalty</a></nav>
+
 <main>
 <div class="eyebrow">Shop management</div><h1 class="title">Settings</h1>
 <section id="gate" class="panel" aria-live="polite"><p id="gateText">Checking staff access…</p><a id="signIn" class="button" href="admin.html" hidden>Back to Admin Dashboard</a></section>
+<section class="panel" id="loyaltyPanel" hidden aria-labelledby="loyaltyHeading"><div class="row"><div><h2 id="loyaltyHeading">Users &amp; Loyalty</h2><p class="muted">View customer accounts and manage loyalty rewards.</p></div><a href="users.html" class="button secondary">Open Users &amp; Loyalty</a></div></section>
 <section class="panel" id="chairsPanel" hidden aria-labelledby="chairsHeading">
 <div class="row"><div><h2 id="chairsHeading">Chairs</h2><p class="muted">New chairs take the next number. Assign a barber later from Edit chair.</p></div><button type="button" id="openAddChair" class="button" hidden>Add chair</button></div>
 <p class="status" id="status" role="status" aria-live="polite"></p>
@@ -36,7 +38,7 @@ const db=window.supabase.createClient('https://rbaavcndlqzlykjpvgut.supabase.co'
 const el=id=>document.getElementById(id);
 let shopId=null,chairs=[],saving=false,staffProfiles=[],canManageStaff=false,staffEditing=null,staffSaving=false;
 function setStatus(text,error=false){const elStatus=el('status');elStatus.textContent=text;elStatus.classList.toggle('error',error)}
-function showGate(text){el('gate').hidden=false;el('gateText').textContent=text;el('signIn').hidden=false;el('chairsPanel').hidden=true}
+function showGate(text){el('gate').hidden=false;el('gateText').textContent=text;el('signIn').hidden=false;el('chairsPanel').hidden=true;el('loyaltyPanel').hidden=true}
 function renderChairs(){
  const list=el('chairList');
  list.replaceChildren();
@@ -72,7 +74,7 @@ async function loadSettings(){
   const result=await db.from('chairs').select('chair_number,barber_name,status').eq('shop_id',shop.data.id).order('chair_number');
   if(result.error)throw Error('chairs unavailable');
   chairs=result.data||[];shopId=shop.data.id;
-  renderChairs();el('gate').hidden=true;el('chairsPanel').hidden=false;
+  renderChairs();el('gate').hidden=true;el('chairsPanel').hidden=false;el('loyaltyPanel').hidden=false;
   canManageStaff=['owner','admin'].includes(member.data.role);
   el('settingsShortcut').hidden=false;el('authToggle').hidden=false;el('openAddChair').hidden=!canManageStaff;
   if(canManageStaff){el('staffPanel').hidden=false;await loadStaff();}
