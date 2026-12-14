@@ -1,0 +1,7 @@
+.barberz-staff-name,header.topbar .brand h1{max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.has-custom-brand-logo{overflow:hidden;background-color:transparent!important}
+.brand-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;margin:12px 0}
+.brand-choice{display:flex;align-items:flex-start;gap:13px;border:1px solid #dce3d3;border-radius:14px;padding:12px;min-width:0}
+.brand-choice>div:last-child{min-width:0}.brand-choice input{max-width:100%;margin:3px 0 7px;font-size:.9rem}
+.brand-preview{display:grid;place-items:center;flex:0 0 56px;aspect-ratio:1;border-radius:9px;background:#e9eddf;font-weight:800;overflow:hidden}
+.brand-preview img{width:100%;height:100%;object-fit:contain}.brand-preview-small{flex-basis:36px}
