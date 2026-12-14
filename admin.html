@@ -284,10 +284,21 @@ function playDashboardBuffer(ctx,buffer){
  source.onended=()=>{if(dashboardAudioSource===source)dashboardAudioSource=null;source.disconnect()};
  try{source.start();dashboardAudioSource=source}catch(e){source.disconnect();throw e}
 }
-function callDashboardNext(chairId,expectedTicketId){
+let dashboardCallPending=false;
+async function callDashboardNext(chairId,expectedTicketId){
+ if(dashboardCallPending)return;
  const c=state.chairs.find(x=>x.id===chairId),b=dashboardOffer(c),engine=window.BarberzAnnouncements;
  if(!b||b.id!==expectedTicketId)return toast('The queue changed. Check the ticket and try again.');
- if(!dashboardSoundEnabled)return toast('Tap Enable sounds before calling this ticket.');
+ dashboardCallPending=true;
+ try{
+  const result=await db.rpc('bz_call_chair_ticket',{chair:c.id,booking:b.id});
+  if(result.error||!result.data?.called){toast(result.error?.message||'Could not call the customer.');return;}
+  const live=state.bookings.find(row=>row.id===b.id);
+  if(live&&live.status==='waiting')reserveNext(c,live);
+  render();void loadCloud();
+  if(!dashboardSoundEnabled){toast(ticket(b)+' called to Chair '+c.number+(result.data.queued?' · Notification queued':''));return;}
+ }catch{toast('Could not confirm the call. Check the queue and try again.');return;}
+ finally{dashboardCallPending=false;}
  const template=dashboardCallMessage,details={customer:b.name,barber:c.barber==='Unassigned'?b.barber:c.barber||b.barber};
  const serial=++dashboardAudioSequence,label=ticket(b)+' · Chair '+c.number;
  engine?.stopNatural();
@@ -297,7 +308,6 @@ function callDashboardNext(chairId,expectedTicketId){
   if(serial!==dashboardAudioSequence)return;
   const current=next();
   if(!current){engine?.stopNatural();return toast('The queue changed. Check the ticket and try again.');}
-  if(current.row.status!=='called'){reserveNext(current.chair,current.row);save()}
   toast('Playing call for '+label);
  }
  async function fallback(){

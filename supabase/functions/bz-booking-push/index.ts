@@ -23,7 +23,7 @@ export function allowedEndpoint(raw: string) {
 
 type Job = {
   id:string; lease:string; status:string; endpoint:string; p256dh:string; auth:string;
-  booking_id:string|null; ticket_number:number|null;
+  booking_id:string|null; ticket_number:number|null; chair_number?:number|null;
 };
 export function payloadFor(job: Job) {
   if (job.status === "test") return {
@@ -32,7 +32,8 @@ export function payloadFor(job: Job) {
   };
   if(!job.booking_id||!uuid.test(job.booking_id)||!Object.hasOwn(stage,job.status))return null;
   const label=Number.isSafeInteger(job.ticket_number)?"Barberz · B"+String(job.ticket_number).padStart(3,"0"):"Barberz";
-  return {title:label,body:stage[job.status],tag:"bz-"+job.booking_id,url:new URL("index.html",SITE).href};
+  const body=job.status==="called"&&Number.isSafeInteger(job.chair_number)&&Number(job.chair_number)>0? `It’s your turn. Your barber is calling you to Chair ${job.chair_number}.`:stage[job.status];
+  return {title:label,body,tag:"bz-"+job.booking_id,url:new URL("index.html",SITE).href};
 }
 
 async function rpc(name:string,args:Record<string,unknown>) {
