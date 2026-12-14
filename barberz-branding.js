@@ -29,7 +29,7 @@ function apply(value){
  if(current.favicon_data){
   if(!icon){icon=document.createElement("link");icon.rel="icon";icon.setAttribute("data-barberz-brand-icon","");document.head.append(icon)}
   icon.type="image/png";icon.href=current.favicon_data;
- }else icon?.remove();
+ }else if(icon){icon.type="image/svg+xml";icon.href="favicon.svg?v=1";}
  return {...current};
 }
 function fromCache(){try{return JSON.parse(localStorage.getItem(key)||"null")}catch{return null}}
