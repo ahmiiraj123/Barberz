@@ -7,6 +7,7 @@ const db=window.supabase.createClient(root,anon);
 const sessionKey="bz-walkin-key-v1", doneKey="bz-walkin-submitted-v1", intentKey="bz-walkin-link-v1";
 const valid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const active=["waiting","called","serving"];
+let bookingDetail=null,shopId=null,servicesBusy=false,serviceRevision=0,pushAfterServices=false;
 let key=null,record=null,viewer=null,otherBooking=null,mode="login",ready=false,failure=false,busy=false,linkBusy=false,revision=0,offered="";
 function get(k){try{return localStorage.getItem(k)}catch{return null}}
 function set(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch{}}
@@ -20,11 +21,16 @@ function close(id){if($(id).open)$(id).close()}
 function ticket(n){return "B"+String(Number(n)).padStart(3,"0")}
 function prepared(){return "W-"+useKey().slice(0,4).toUpperCase()}
 function reveal(id,on){$(id).hidden=!on}
+const canChoose=()=>Boolean(record&&['waiting','called'].includes(record.status)&&bookingDetail&&!bookingDetail.service_ids?.length);
 function paint(){
  const expected=get(doneKey)===key;
  $("badge").classList.toggle("done",Boolean(record&&active.includes(record.status)));
  reveal("details",ready&&!failure&&!record&&!otherBooking&&!expected);
  reveal("retry",failure);
+ reveal("chooseServices",!failure&&canChoose());
+ reveal("serviceSummary",Boolean(bookingDetail?.service_ids?.length));
+ $("serviceSummary").textContent=bookingDetail?.service_ids?.length?bookingDetail.service_summary||"Services saved":"";
+ if(!canChoose()&&!servicesBusy)close("serviceDialog");
  reveal("activeLink",Boolean(otherBooking||record));
  reveal("newVisit",Boolean(record&&!active.includes(record.status)));
  const reward=Boolean(record&&!["cancelled","no_show"].includes(record.status));
@@ -39,7 +45,7 @@ function paint(){
  }else if(record){
   const labels={waiting:"In the queue",called:"Your turn",serving:"In service",completed:"Visit complete",cancelled:"Cancelled",no_show:"Missed booking"};
   $("badge").textContent=labels[record.status]||"Checked in";
-  $("description").textContent=record.status==="called"&&record.chair_number?"Please come to Chair "+record.chair_number+".":active.includes(record.status)?"Keep this number handy. A barber will confirm your service.":"This ticket is no longer in the queue.";
+  $("description").textContent=record.status==="called"&&record.chair_number?"Please come to Chair "+record.chair_number+".":active.includes(record.status)?"Keep this number handy. Choose your services below if you haven’t already.":"This ticket is no longer in the queue.";
  }else if(ready&&!failure){
   $("badge").textContent=expected?"Sign in to reopen":"Not in queue yet";
   $("description").textContent=expected?"A check-in was already submitted here. Sign in to the account you used, or open Barberz to find your ticket.":"Add your name and phone to join. Your final booking number is issued after check-in.";
@@ -70,15 +76,81 @@ function notify(fresh){
   window.BZBookingPush?.restore(db,[{id:record.appointment_id,ticket_number:record.ticket_number,status:record.status}],viewer?.id||null);
  }
 }
+async function shop(){
+ if(shopId)return shopId;
+ const r=await db.from("shops").select("id").eq("slug","barberz").single();
+ if(r.error||!r.data?.id)throw r.error||Error("Shop not found");
+ return shopId=r.data.id;
+}
 async function findOther(){
- const guest=await window.BZActiveGuest?.refresh(db);
- if(guest)return guest;
  if(viewer){
-  const r=await db.from("appointments").select("id,ticket_number,status").eq("customer_user_id",viewer.id).in("status",active).order("created_at",{ascending:false}).limit(1);
-  if(r.error)throw r.error;return r.data?.[0]||null;
+  const r=await db.from("appointments").select("id,ticket_number,status").eq("customer_user_id",viewer.id).eq("shop_id",await shop()).in("status",active).order("created_at",{ascending:false}).limit(1);
+  if(r.error)throw r.error;
+  if(r.data?.length)return r.data[0];
+ }
+ const guest=await window.BZActiveGuest?.refresh(db,true);
+ if(guest)return guest;
+ const saved=get("bz-owned-active-reminder-v1");
+ if(!viewer&&valid.test(saved||"")){
+  const r=await db.from("public_queue").select("id").eq("shop_id",await shop()).eq("id",saved).in("status",active).limit(1);
+  if(r.error)throw r.error;
+  if(r.data?.length)return {signIn:true};
+  if(get("bz-owned-active-reminder-v1")===saved)set("bz-owned-active-reminder-v1",null);
  }
  return null;
 }
+function goToActive(){location.replace(new URL("index.html#yourActiveBookings",location.href).href)}
+async function getDetail(booking,proof){
+ const r=await db.rpc("bz_get_active_booking",{p_booking_id:booking.appointment_id,p_guest_proof:booking.linked?null:proof});
+ if(r.error)throw r.error;
+ return r.data?.[0]||null;
+}
+async function showServices(){
+ if(!canChoose()||$("serviceDialog").open)return;
+ const run=++serviceRevision,id=record.appointment_id;
+ $("serviceTicket").textContent="Booking "+ticket(record.ticket_number)+" · Add services to this ticket.";
+ $("serviceError").textContent="Loading services…";
+ $("saveServices").disabled=true;
+ const list=$("serviceOptions");list.replaceChildren(Object.assign(document.createElement("legend"),{textContent:"Available services"}));
+ $("serviceDialog").showModal();
+ try{
+  const r=await db.from("services").select("id,name,price_pence,duration_minutes").eq("shop_id",await shop()).eq("active",true).order("created_at");
+  if(run!==serviceRevision||record?.appointment_id!==id||!$("serviceDialog").open)return;
+  if(r.error)throw r.error;
+  for(const service of r.data||[]){
+   const label=document.createElement("label");
+   label.style.cssText="display:flex;align-items:center;gap:.75rem;padding:.65rem 0;font-size:16px";
+   const input=document.createElement("input");
+   input.type="checkbox";input.name="services";input.value=service.id;input.style.cssText="width:22px;height:22px;flex:0 0 22px";
+   label.append(input,document.createTextNode(service.name+" · "+new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(service.price_pence/100)+" · "+service.duration_minutes+" min"));
+   list.append(label);
+  }
+  $("saveServices").disabled=!r.data?.length;
+  $("serviceError").textContent=r.data?.length?"":"No services are available online. Ask a member of staff.";
+ }catch{if(run===serviceRevision)$("serviceError").textContent="Could not load services. Close this window and try again.";}
+}
+$("serviceForm").onsubmit=async e=>{
+ e.preventDefault();
+ if(servicesBusy||!canChoose())return;
+ const ids=new FormData(e.target).getAll("services");
+ if(!ids.length){$("serviceError").textContent="Choose at least one service.";return}
+ const b=record,proof=useKey();
+ servicesBusy=true;$("saveServices").disabled=true;$("serviceError").textContent="";
+ try{
+  const detail=await getDetail(b,proof);
+  if(!detail||!["waiting","called"].includes(detail.status))throw Error("This booking can no longer be changed. Ask a member of staff.");
+  if(detail.service_ids?.length){bookingDetail=detail;paint();close("serviceDialog");return}
+  const r=await db.rpc("bz_edit_active_booking",{p_booking_id:b.appointment_id,p_guest_proof:b.linked?null:proof,p_services:ids,p_chair:detail.chair_id||null});
+  if(r.error||!r.data?.[0]?.appointment_id)throw r.error||Error("Could not confirm your services.");
+  bookingDetail={service_ids:ids,service_summary:"Services saved"};paint();close("serviceDialog");
+  void load(false);
+ }catch(e){$("serviceError").textContent=e.message||"Could not save services. Try again."}
+ finally{servicesBusy=false;$("saveServices").disabled=false;}
+};
+$("chooseServices").onclick=()=>void showServices();
+$("closeServices").onclick=()=>close("serviceDialog");
+$("serviceDialog").addEventListener("close",()=>{serviceRevision++;if(pushAfterServices){pushAfterServices=false;notify(true)}});
+
 async function load(initial=false){
  const run=++revision, requestKey=useKey();
  try{
@@ -87,9 +159,13 @@ async function load(initial=false){
   viewer=s.data.session?.user||null;
   const r=await db.rpc("bz_walkin_status",{p_checkin_key:requestKey});
   if(r.error)throw r.error;if(run!==revision)return;
-  record=r.data||null;
-  otherBooking=record||get(doneKey)===key?null:await findOther();
+  const found=r.data||null;
+  const existing=found&&active.includes(found.status)?null:await findOther();
   if(run!==revision)return;
+  if(existing){close("detailsDialog");goToActive();return}
+  const detail=found&&active.includes(found.status)?await getDetail(found,requestKey):null;
+  if(run!==revision)return;
+  record=found;bookingDetail=detail;otherBooking=null;
   ready=true;failure=false;
   if(record){set(doneKey,key);refreshHomePointers(!record.linked);notify(false);}
   else{offered="";notify(false);}
@@ -111,16 +187,19 @@ async function create(form){
   if(!n||p.replace(/\D/g,"").length<7){$("formError").textContent="Enter your name and a valid mobile number.";return;}
   const action=async()=>{
    if(record||otherBooking)return;
+   if(await findOther()){close("detailsDialog");goToActive();return}
    const current=useKey();
    const r=await db.rpc("bz_create_walkin_checkin",{p_checkin_key:current,p_name:n,p_phone:p});
    if(r.error){
-    if(r.error.code==="PBA01"){$("formError").textContent="You already have an active booking. Open Barberz to find it.";reveal("activeLink",true);return}
+    if(r.error.code==="PBA01"){if(await findOther()){close("detailsDialog");goToActive();return}$("formError").textContent="You already have an active booking. Open Barberz to find it.";reveal("activeLink",true);return}
     if(r.error.code==="42501"){$("formError").textContent="This ticket already exists. Sign in with the account used.";reveal("activeLink",true);return}
     $("formError").textContent=r.error.message||"Could not join the queue. Try again.";return;
    }
    if(!r.data?.appointment_id)throw Error("No ticket returned");
    revision++;record=r.data;set(doneKey,current);otherBooking=null;failure=false;
-   refreshHomePointers(true);form.reset();close("detailsDialog");paint();notify(true);
+   refreshHomePointers(true);form.reset();close("detailsDialog");paint();
+   try{bookingDetail=await getDetail(record,current);paint()}catch{reveal("retry",true)}
+   if(canChoose()){pushAfterServices=true;void showServices()}else notify(true);
   };
   if(navigator.locks?.request)await navigator.locks.request("barberz-create-customer-booking",action);else await action();
  }catch{$("formError").textContent="Could not confirm the check-in. Retry here to avoid creating a second ticket.";}
@@ -150,7 +229,7 @@ $("details").onclick=openDetails;
 $("retry").onclick=()=>void load(true);
 $("closeDetails").onclick=()=>close("detailsDialog");
 $("checkIn").onsubmit=e=>{e.preventDefault();void create(e.currentTarget)};
-$("newVisit").onclick=()=>{if(!record||active.includes(record.status))return;key=crypto.randomUUID();set(sessionKey,key);set(doneKey,null);set(intentKey,null);record=null;otherBooking=null;offered="";void load(true);};
+$("newVisit").onclick=()=>{if(!record||active.includes(record.status))return;key=crypto.randomUUID();set(sessionKey,key);set(doneKey,null);set(intentKey,null);record=null;bookingDetail=null;otherBooking=null;offered="";void load(true);};
 $("signIn").onclick=()=>showAccount("login");
 $("makeAccount").onclick=()=>showAccount("signup");
 $("closeAccount").onclick=()=>close("accountDialog");
@@ -167,11 +246,11 @@ $("accountForm").onsubmit=async e=>{
  }catch(e){set(intentKey,null);$("accountMessage").textContent=e.message||"Could not sign in.";}
  finally{$("accountSubmit").disabled=false}
 };
-db.auth.onAuthStateChange((type)=>{if(type==="SIGNED_IN"&&!$("accountSubmit").disabled)setTimeout(()=>void load(false),0)});
-window.addEventListener("storage",e=>{if(e.key===sessionKey||e.key===doneKey)setTimeout(()=>void load(false),0)});
+db.auth.onAuthStateChange((type)=>{if(["SIGNED_IN","SIGNED_OUT"].includes(type)&&!$("accountSubmit").disabled)setTimeout(()=>void load(false),0)});
+window.addEventListener("storage",e=>{if([sessionKey,doneKey,"bz-active-guest-v1","bz-owned-active-reminder-v1"].includes(e.key))setTimeout(()=>void load(false),0)});
 window.addEventListener("pageshow",e=>{if(e.persisted)void load(false)});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&record)void load(false)});
-setInterval(()=>{if(record&&active.includes(record.status)&&!document.hidden&&!busy&&!linkBusy)void load(false)},12000);
+setInterval(()=>{if(record&&active.includes(record.status)&&!document.hidden&&!busy&&!linkBusy&&!servicesBusy)void load(false)},12000);
 if(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches)$("screenTag").textContent="Barberz app";
 void load(true);
 })();
