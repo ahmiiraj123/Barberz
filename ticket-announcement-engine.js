@@ -94,15 +94,19 @@ function callText(ticket,chair){
  return 'Bee '+t.split('').map(x=>digits[Number(x)]).join(' ')+', please come to chair '+words(c)+'. We are ready to serve you.';
 }
 const known={
- female:/\b(female|samantha|karen|moira|tessa|veena|victoria|serena|kate|fiona|susan|zira|jenny|aria|michelle|sonia|libby|maisie|natasha|eva|allison|joelle|ava|emma|susan|catherine)\b/i,
- male:/\b(male|daniel|oliver|alex|fred|lee|gordon|aaron|rishi|tom|arthur|eddy|jamie|ryan|guy|davis|mark|david|george|william|gareth|brian|lee|andrew|brian)\b/i
+ female:new Set(['samantha','karen','moira','tessa','victoria','serena','kate','fiona','susan','zira','jenny','aria','michelle','sonia','libby','natasha','allison','ava','emma','catherine']),
+ male:new Set(['daniel','oliver','alex','lee','aaron','rishi','tom','arthur','ryan','guy','davis','mark','david','george','william','gareth','brian','andrew'])
 };
+function localVoiceName(value){
+ return String(value||'').toLowerCase().replace(/^microsoft\s+/,'').split(/\s*[-–—(,]/,1)[0].trim()
+  .replace(/\s+(?:online|natural|neural|enhanced|premium|desktop|compact).*$/,'');
+}
 function naturalVoice(voice){
  try{
-  const synth=window.speechSynthesis, pattern=known[voiceKey(voice)];
+  const synth=window.speechSynthesis, allowed=known[voiceKey(voice)];
   if(!synth||typeof window.SpeechSynthesisUtterance!=='function')return null;
   const rank=v=>(/natural|premium|enhanced|neural/i.test(v.name)?4:0)+(/^en[-_]GB$/i.test(v.lang)?2:0)-(/compact|espeak|festival|mbrola|flite/i.test(v.name)?8:0);
-  return synth.getVoices().filter(v=>v.localService===true&&/^en(?:[-_]|$)/i.test(v.lang)&&pattern.test(v.name||'')&&!/espeak|festival|mbrola|flite/i.test(v.name)).sort((a,b)=>rank(b)-rank(a))[0]||null;
+  return synth.getVoices().filter(v=>v.localService===true&&/^en(?:[-_]|$)/i.test(v.lang)&&allowed.has(localVoiceName(v.name))&&!/espeak|festival|mbrola|flite/i.test(v.name)).sort((a,b)=>rank(b)-rank(a))[0]||null;
  }catch{return null;}
 }
 let speaking=null;
@@ -123,7 +127,7 @@ function playNatural(ticket,chair,voice,percent,onStart,onFallback){
  const live={utterance,started:false,timer:null};
  const finish=()=>{if(speaking!==live)return false;speaking=null;clearTimeout(live.timer);return true;};
  const fail=()=>{if(!finish()||live.started)return;try{window.speechSynthesis.cancel()}catch{}onFallback?.();};
- utterance.onstart=()=>{if(speaking!==live)return;live.started=true;clearTimeout(live.timer);onStart?.();};
+ utterance.onstart=()=>{if(speaking!==live)return;if(!utterance.voice||utterance.voice.voiceURI!==selected.voiceURI||utterance.voice.name!==selected.name){fail();return;}live.started=true;clearTimeout(live.timer);onStart?.(selected.name);};
  utterance.onend=()=>{if(live.started)finish();else fail();};
  utterance.onerror=fail;
  speaking=live;
