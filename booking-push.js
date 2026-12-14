@@ -99,8 +99,23 @@ function showGuestSetupHint(form,signedIn){
  const hint=form?.querySelector(".bz-ios-guest-hint");
  if(!hint)return;
  hint.hidden=Boolean(signedIn)||!ios||installed||guestHintDismissed;
- if(!hint.hidden)hint.querySelector("button").onclick=()=>{
+ if(hint.hidden)return;
+ const clip=hint.querySelector("video"), guide=hint.querySelector("[data-bz-guide]");
+ const dismiss=hint.querySelector("[data-bz-dismiss]");
+ guide.onclick=()=>{
+  const open=clip.hidden;
+  clip.hidden=!open;
+  guide.setAttribute("aria-expanded",String(open));
+  guide.textContent=open?"Hide guide":"Watch 8-sec guide";
+  if(open){
+   if(!clip.getAttribute("src"))clip.src="iphone-setup-guide-v1.mp4";
+   clip.currentTime=0;
+   clip.play().catch(()=>{});
+  }else clip.pause();
+ };
+ dismiss.onclick=()=>{
   guestHintDismissed=true;
+  clip.pause();
   hint.hidden=true;
   form.querySelector('input[name="name"]')?.focus();
  };
