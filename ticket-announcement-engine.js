@@ -102,6 +102,8 @@ function localVoiceName(value){
   .replace(/\s+(?:online|natural|neural|enhanced|premium|desktop|compact).*$/,'');
 }
 function naturalVoice(voice){
+ // Never route Male through system speech: some platforms ignore the requested voice.
+ if(voiceKey(voice)==='male')return null;
  try{
   const synth=window.speechSynthesis, allowed=known[voiceKey(voice)];
   if(!synth||typeof window.SpeechSynthesisUtterance!=='function')return null;

@@ -23,7 +23,7 @@
 <form id="settingsServiceForm" hidden><h3 id="serviceFormHeading">Add service</h3><label class="field" for="serviceName">Service name<input id="serviceName" required maxlength="120" placeholder="e.g. Beard shaping"></label><label class="field" for="serviceMinutes">Duration (minutes)<input id="serviceMinutes" required type="number" min="5" step="1"></label><label class="field" for="servicePrice">Price (£)<input id="servicePrice" required type="number" min="0" step="0.01"></label><div class="actions"><button class="button" id="saveService">Save service</button><button class="button secondary" type="button" id="cancelService">Cancel</button><button class="button secondary" type="button" id="archiveService" hidden>Remove from menu</button></div></form>
 <p class="status" id="serviceStatus" role="status" aria-live="polite"></p><ul id="settingsServiceList" class="grid" aria-label="Active services"></ul></section>
 <section class="panel" id="reportsPanel" hidden aria-labelledby="reportsHeading"><h2 id="reportsHeading">History &amp; reports</h2><p class="muted">Past bookings, completed visits and barber performance.</p><div class="actions"><a href="history.html?ui=shop-reports" class="button secondary">Customer history</a><a href="stats.html?ui=shop-reports" class="button secondary">Sales today &amp; statistics</a></div></section>
-<section class="panel" id="soundPanel" hidden aria-labelledby="soundHeading"><h2 id="soundHeading">Call announcement sound</h2><p class="muted">Choose the announcement voice and speed. On compatible devices, the whole sentence plays in one natural voice. Otherwise, the built-in voice plays.</p><form id="speedForm"><span class="field" id="callVoiceLabel">Announcement voice</span><div id="callVoice" class="voice-choice" role="group" aria-labelledby="callVoiceLabel"><button type="button" data-call-voice="male" aria-pressed="false">Male</button><button type="button" data-call-voice="female" aria-pressed="false">Female</button></div><label class="field" for="soundSpeed">Speed <output id="soundSpeedValue" for="soundSpeed">100%</output></label><input id="soundSpeed" type="range" min="75" max="150" step="1" value="100"><div class="actions"><button type="button" id="testSound" class="button secondary">Test sound</button><button type="submit" id="saveSpeed" class="button">Save speed</button></div></form><p class="status" id="soundStatus" role="status" aria-live="polite"></p></section>
+<section class="panel" id="soundPanel" hidden aria-labelledby="soundHeading"><h2 id="soundHeading">Call announcement sound</h2><p class="muted">Male uses the same built-in voice on every device. Female uses a matching device voice when available, or the built-in female voice.</p><form id="speedForm"><span class="field" id="callVoiceLabel">Announcement voice</span><div id="callVoice" class="voice-choice" role="group" aria-labelledby="callVoiceLabel"><button type="button" data-call-voice="male" aria-pressed="false">Male</button><button type="button" data-call-voice="female" aria-pressed="false">Female</button></div><label class="field" for="soundSpeed">Speed <output id="soundSpeedValue" for="soundSpeed">100%</output></label><input id="soundSpeed" type="range" min="75" max="150" step="1" value="100"><div class="actions"><button type="button" id="testSound" class="button secondary">Test sound</button><button type="submit" id="saveSpeed" class="button">Save speed</button></div></form><p class="status" id="soundStatus" role="status" aria-live="polite"></p></section>
 <section class="panel" id="chairsPanel" hidden aria-labelledby="chairsHeading">
 <div class="row"><div><h2 id="chairsHeading">Chairs</h2><p class="muted">New chairs take the next number. Assign a barber later from Edit chair.</p></div><button type="button" id="openAddChair" class="button" hidden>Add chair</button></div>
 <p class="status" id="status" role="status" aria-live="polite"></p>
@@ -39,7 +39,7 @@
 </form><p class="status" id="staffStatus" role="status" aria-live="polite"></p><ul id="staffList" class="grid" aria-label="Barber profiles"></ul>
 </section></main></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="ticket-announcement-engine.js?v=20261214-voice-choice"></script>
+<script src="ticket-announcement-engine.js?v=20261214-fixed-male"></script>
 <script>
 const db=window.supabase.createClient('https://rbaavcndlqzlykjpvgut.supabase.co','sb_publishable_SeUI225CxxQmNl_rxq0U6g_zv2kg3df');
 const el=id=>document.getElementById(id);
@@ -204,7 +204,7 @@ el('testSound').addEventListener('click',()=>{
    if(sequence!==previewSequence)return;
    const source=engine.source(previewContext,sample);
    source.connect(previewContext.destination);source.onended=()=>{source.disconnect();if(previewSource===source)previewSource=null;};
-   source.start();previewSource=source;speedStatus('Playing backup '+label);
+   source.start();previewSource=source;speedStatus('Playing built-in '+label);
   }catch(e){if(sequence===previewSequence)speedStatus('Sound could not play. Check your browser or device sound settings, then try again.');}
  }
  if(!engine?.playNatural(85,1,voice,speed,voiceName=>{if(sequence===previewSequence)speedStatus('Playing natural '+label+' Device voice: '+voiceName+'.');},fallback))fallback();
