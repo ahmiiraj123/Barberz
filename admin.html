@@ -284,7 +284,21 @@ function statusLabel(s){return ({busy:'Busy',idle:'Idle',unavailable:'Unavailabl
 function badge(s){return '<span class="status status-'+(s==='busy'?'busy':s==='idle'?'idle':s==='unavailable'?'unavailable':s==='called'?'next':s==='serving'?'busy':s==='completed'?'idle':'unavailable')+'">'+esc(statusLabel(s))+'</span>'}
 function currentChairStatus(c,next=assignedNext(c)){if(c.status==='unavailable')return 'unavailable';if(currentFor(c))return 'busy';if(next)return 'next';return 'idle'}
 function assignNext(c){const b=dashboardOffer(c);if(b)reserveNext(c,b)}
-function complete(id){const b=state.bookings.find(x=>x.id===id);if(!b||b.status!=='serving')return;b.status='completed';b.completedAt=Date.now();const c=state.chairs.find(x=>x.id===b.chairId);if(c){c.status='idle';assignNext(c)}save();toast(ticket(b)+' completed')}
+let paymentPromptOpen=false;
+async function complete(id){
+ const b=state.bookings.find(x=>x.id===id);
+ if(!b||b.status!=='serving'||!authUser||!isAdmin||!shopId||paymentPromptOpen)return;
+ if(syncBusy){toast('Wait for the previous booking change to save.');return;}
+ paymentPromptOpen=true;
+ try{
+  const {completeWithPayment}=await import('./booking-completion.js?v=20261214-payment-choice');
+  const result=await completeWithPayment({db,shop:shopId,booking:b.id,ticket:ticket(b),totalPence:Number.isFinite(b.totalPrice)?Math.round(b.totalPrice*100):null});
+  if(!result)return;
+  dashboardRevision++;const wasLoading=cloudLoading;await loadCloud();if(wasLoading)scheduleCloudRefresh();
+  toast(ticket(b)+' completed · '+(result.payment_status==='paid'?'Paid':'Unpaid'));
+ }catch(e){toast('Could not open completion. Try again.');}
+ finally{paymentPromptOpen=false;}
+}
 function cancel(id){const b=state.bookings.find(x=>x.id===id);if(!b)return;b.status='cancelled';b.cancelledAt=Date.now();const c=state.chairs.find(x=>x.id===b.chairId);if(c&&!currentFor(c)){c.status='idle';assignNext(c)}save();toast(ticket(b)+' cancelled')}
 function start(id,chairId){const b=state.bookings.find(x=>x.id===id);if(!b||!['waiting','called'].includes(b.status))return;const c=state.chairs.find(x=>x.id===(chairId||b.chairId));if(!c||dashboardOffer(c)?.id!==b.id){toast('This chair or ticket is no longer next. Check the queue and try again.');return}reserveNext(c,b);b.status='serving';b.startedAt=Date.now();b.barber=c.storedBarberName||b.barber||'';c.status='busy';save();toast(ticket(b)+' started')}
 function setApp(html){const root=$('#app'),template=document.createElement('template');template.innerHTML=html.trim();function sync(oldNode,newNode){if(oldNode.nodeType!==newNode.nodeType||(oldNode.nodeType===1&&oldNode.tagName!==newNode.tagName)){oldNode.replaceWith(newNode.cloneNode(true));return}if(oldNode.nodeType===3||oldNode.nodeType===8){if(oldNode.nodeValue!==newNode.nodeValue)oldNode.nodeValue=newNode.nodeValue;return}if(oldNode.nodeType!==1)return;for(const a of [...oldNode.attributes])if(!newNode.hasAttribute(a.name))oldNode.removeAttribute(a.name);for(const a of [...newNode.attributes])if(oldNode.getAttribute(a.name)!==a.value)oldNode.setAttribute(a.name,a.value);const oldChildren=[...oldNode.childNodes],newChildren=[...newNode.childNodes],n=Math.min(oldChildren.length,newChildren.length);for(let i=0;i<n;i++)sync(oldChildren[i],newChildren[i]);for(let i=n;i<newChildren.length;i++)oldNode.appendChild(newChildren[i].cloneNode(true));for(let i=oldChildren.length-1;i>=newChildren.length;i--)oldChildren[i].remove()}const old=[...root.childNodes],fresh=[...template.content.childNodes],n=Math.min(old.length,fresh.length);for(let i=0;i<n;i++)sync(old[i],fresh[i]);for(let i=n;i<fresh.length;i++)root.appendChild(fresh[i].cloneNode(true));for(let i=old.length-1;i>=fresh.length;i--)old[i].remove()}
