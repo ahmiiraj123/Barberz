@@ -5,7 +5,14 @@ window.addEventListener("DOMContentLoaded",()=>{
 const KEY='barberz-cloud-v2';
 const SUPABASE_URL='https://rbaavcndlqzlykjpvgut.supabase.co';
 const SUPABASE_KEY='sb_publishable_SeUI225CxxQmNl_rxq0U6g_zv2kg3df';
-const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+function customerAuthDeadline(p,ms=12000){let timer;return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Sign-in timed out. Check your connection and try again.')),ms);})]).finally(()=>clearTimeout(timer));}
+async function customerFetch(input,init={}){
+ const c=new AbortController(),upstream=init.signal||input?.signal,stop=()=>c.abort();
+ if(upstream?.aborted)stop();else upstream?.addEventListener('abort',stop,{once:true});
+ const timer=setTimeout(stop,9000);
+ try{return await fetch(input,{...init,signal:c.signal});}finally{clearTimeout(timer);upstream?.removeEventListener('abort',stop);}
+}
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{global:{fetch:customerFetch}});
 window.BarberzBrand?.start(db);
 const isProfilePage=document.body.dataset.bzPage==='profile';
 let shopId=null,cloudLoading=false,cloudReloadRequested=false,cloudError='',authUser=null,customerProfile=null,accountBookings=[],accountError='',loyaltySettings={enabled:false,reward_type:'free_haircut',points_required:10,discount_percent:10};
@@ -206,8 +213,8 @@ async function loadCloud(){
  const previousStatuses=new Map((state.bookings||[]).map(b=>[b.id,b.status]));const sessionEpoch=authEpoch,snapshotReminder=localBookingReminder();cloudLoading=true;
  try{
   if(isProfilePage){await loadProfilePage(sessionEpoch);return}
-  const [sessionRes,guest]=await Promise.all([db.auth.getSession(),fetchGuestSnapshot()]);
-  if(sessionEpoch===authEpoch)syncAccount(sessionRes.data.session?.user||null);
+  const [sessionRes,guest]=await Promise.all([customerAuthDeadline(db.auth.getSession()),fetchGuestSnapshot()]);
+  if(sessionEpoch===authEpoch&&!sessionRes.error)syncAccount(sessionRes.data.session?.user||null);
   shopId=guest.shop.id;state.shopName=guest.shop.name;state.bookingsOpen=guest.shop.bookings_open;void refreshFrontPrefs();
   state.chairs=(guest.chairs||[]).map(fromDbChair);state.services=(guest.services||[]).map(fromDbService);
   state.bookings=(guest.queue||[]).map(b=>fromDbBooking(b,false));queueChecked=true;reconcileAccountReminder(snapshotReminder);
@@ -439,7 +446,27 @@ function cancelMyBooking(verified=null){const run=(b,access,phone)=>{
   finally{button.disabled=false;}
  };
 };if(verified)run(verified.row,verified,null);else resolveCustomerAction(run);}
-async function customerAuth(mode,resumeId=null){const signup=mode==='signup';modal(signup?'Create your Barberz account':'Sign in to Barberz','<form id="customerAuthForm">'+(signup?'<div class="field"><label>Full name</label><input name="full_name" required autocomplete="name" value="'+esc(customerProfile?.full_name||'')+'"></div><div class="field"><label>Phone number</label><input name="phone" type="tel" required minlength="7" autocomplete="tel" value="'+esc(customerProfile?.phone||'')+'"></div>':'')+'<div class="field"><label>Email address</label><input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></div><div class="field"><label>Password</label><input name="password" type="password" required minlength="8" autocomplete="'+(signup?'new-password':'current-password')+'" placeholder="At least 8 characters"></div><p class="muted" id="customerAuthMessage"></p><button class="btn btn-dark" style="width:100%">'+(signup?'Create account':'Sign in')+'</button><button type="button" class="btn btn-light" id="customerAuthSwitch" style="width:100%;margin-top:8px">'+(signup?'Already have an account? Sign in':'New to Barberz? Create account')+'</button></form>');$('#customerAuthSwitch').onclick=()=>customerAuth(signup?'login':'signup');$('#customerAuthForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),email=String(f.get('email')||'').trim(),password=String(f.get('password')||''),msg=$('#customerAuthMessage');msg.textContent='Please wait…';let result;if(signup){const full_name=String(f.get('full_name')||'').trim(),phone=String(f.get('phone')||'').trim();result=await db.auth.signUp({email,password,options:{data:{full_name,phone}}})}else result=await db.auth.signInWithPassword({email,password});if(result.error){msg.textContent=result.error.message;return}if(signup&&!result.data.session){msg.textContent='Account created. Check your email to confirm the account, then sign in.';return}syncAccount(result.data.user||result.data.session?.user||null);if(!signup&&resumeId)accountResumeAfterAuth=resumeId;closeModal();await loadCloud();render();if(!resumeId)toast(signup?'Account created':'Signed in successfully')}}
+async function customerAuth(mode,resumeId=null){const signup=mode==='signup';modal(signup?'Create your Barberz account':'Sign in to Barberz','<form id="customerAuthForm">'+(signup?'<div class="field"><label>Full name</label><input name="full_name" required autocomplete="name" value="'+esc(customerProfile?.full_name||'')+'"></div><div class="field"><label>Phone number</label><input name="phone" type="tel" required minlength="7" autocomplete="tel" value="'+esc(customerProfile?.phone||'')+'"></div>':'')+'<div class="field"><label>Email address</label><input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></div><div class="field"><label>Password</label><input name="password" type="password" required minlength="8" autocomplete="'+(signup?'new-password':'current-password')+'" placeholder="At least 8 characters"></div><p class="muted" id="customerAuthMessage" role="status"></p><button class="btn btn-dark" style="width:100%">'+(signup?'Create account':'Sign in')+'</button><button type="button" class="btn btn-light" id="customerAuthSwitch" style="width:100%;margin-top:8px">'+(signup?'Already have an account? Sign in':'New to Barberz? Create account')+'</button></form>');$('#customerAuthSwitch').onclick=()=>customerAuth(signup?'login':'signup',resumeId);
+ const form=$('#customerAuthForm');
+ form.onsubmit=async e=>{
+  e.preventDefault();if(form.dataset.pending)return;
+  const f=new FormData(form),email=String(f.get('email')||'').trim(),password=String(f.get('password')||''),msg=form.querySelector('#customerAuthMessage'),buttons=[...form.querySelectorAll('button')];
+  form.dataset.pending='true';buttons.forEach(b=>b.disabled=true);msg.textContent='Please wait…';
+  try{
+   const request=signup?db.auth.signUp({email,password,options:{data:{full_name:String(f.get('full_name')||'').trim(),phone:String(f.get('phone')||'').trim()}}}):db.auth.signInWithPassword({email,password});
+   const result=await customerAuthDeadline(request);
+   if(result.error)throw result.error;
+   if(!result.data.session?.user){msg.textContent=signup?'Account created. Check your email to confirm the account, then sign in.':'No sign-in session was returned. Please try again.';return;}
+   syncAccount(result.data.session.user);
+   if(resumeId)accountResumeAfterAuth=resumeId;
+   if(form.isConnected)closeModal();
+   render();void loadCloud();
+   if(!resumeId)toast(signup?'Account created':'Signed in successfully');
+  }catch(error){msg.textContent=error?.name==='AbortError'||/abort|networkerror|failed to fetch/i.test(error?.message||'')?'Could not connect. Check your connection and try again.':error?.message||'Sign-in could not finish. Please try again.';}
+  finally{delete form.dataset.pending;buttons.forEach(b=>b.disabled=false);}
+ };
+}
+
 BarberzBills.bind($('#app'),{get:n=>authUser?historyRows.find(b=>String(b.ticket_number)===n&&BarberzBills.closed(b)):null,shop:()=>window.BarberzBrand?.name(state.shopName)||state.shopName,notice:toast});
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;if(t.id==='copyCustomerUserId'||t.id==='copyHeaderMemberId'){const copy=$(t.id==='copyHeaderMemberId'?'#headerMemberId':'#customerUserId');if(authUser&&copy?.value){const select=()=>{copy.focus();copy.select();toast('Select and copy your Member ID');};if(navigator.clipboard)navigator.clipboard.writeText(copy.value).then(()=>toast('Member ID copied'),select);else select();}return;}if(t.id==='customerJoin'||t.id==='storefrontJoin')customerAuth('signup');if(t.id==='customerSignIn'||t.id==='storefrontSignIn')customerAuth('login');if(t.id==='customerSignOut'||t.id==='headerSignOut'){signOutCustomer();return;}if(t.id==='customerBook')openBooking(true);if(t.dataset.frontService||t.dataset.frontChair){void openBooking(true,{service:t.dataset.frontService||null,chair:t.dataset.frontChair||null});return;}if(t.dataset.frontChairFilter){const filter=t.dataset.frontChairFilter;frontChairFilter=['all','mine','available'].includes(filter)?filter:'all';render();document.querySelector('[data-front-chair-filter="'+frontChairFilter+'"]')?.focus();return;}if(t.id==='loadSignedOutBooking')requireBookingSignIn();if(t.dataset.activeBookingId&&['edit','cancel'].includes(t.dataset.bookingAction)){void verifiedCardAction(t.dataset.activeBookingId,t.dataset.bookingAction);return;}if(t.id==='bookingHistoryPrev'&&historyPage>0)loadBookingHistory(historyPage-1);if(t.id==='bookingHistoryNext'&&historyMore)loadBookingHistory(historyPage+1);if(t.id==='bookingHistoryRetry')loadBookingHistory(historyTarget);if(t.id==='profileRetry')void loadCloud();if(t.id==='lookupBtn')lookup();if(t.id==='editMyBooking')editMyBooking();if(t.id==='cancelMyBooking')cancelMyBooking()});
 document.addEventListener('submit',async e=>{if(e.target.id==='customerProfileForm'){e.preventDefault();if(!authUser)return;const f=new FormData(e.target),remember=f.get('remember_barber_preference')==='on',preferred=remember?(String(f.get('preferred_chair_id')||'')||null):null;const r=await db.from('customer_profiles').update({full_name:String(f.get('full_name')||'').trim(),phone:String(f.get('phone')||'').trim(),remember_barber_preference:remember,preferred_chair_id:preferred,updated_at:new Date().toISOString()}).eq('user_id',authUser.id);if(r.error){toast(r.error.message||'Profile could not be saved');return}await loadCloud();view='profile';render();toast('Profile saved');return}if(e.target.id!=='claimBookingForm')return;e.preventDefault();const f=new FormData(e.target),raw=String(f.get('ticket')||'').replace(/[^0-9]/g,''),phone=String(f.get('phone')||'').trim();if(!raw||Number(raw)<1){toast('Enter a valid ticket number');return}const r=await db.rpc('claim_customer_booking',{target_ticket:Number(raw),target_phone:phone});if(r.error){toast(r.error.message||'Could not add that booking');return}await loadCloud();render();toast('Booking added to your account')});
