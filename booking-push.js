@@ -108,7 +108,7 @@ function showGuestSetupHint(form,signedIn){
   guide.setAttribute("aria-expanded",String(open));
   guide.textContent=open?"Hide guide":"Watch 8-sec guide";
   if(open){
-   if(!clip.getAttribute("src"))clip.src="iphone-setup-guide-v1.mp4";
+   if(!clip.getAttribute("src"))clip.src="iphone-setup-guide-v2.mp4";
    clip.currentTime=0;
    clip.play().catch(()=>{});
   }else clip.pause();
