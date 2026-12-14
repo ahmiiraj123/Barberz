@@ -15,6 +15,7 @@ let customerState=null,staffState=null;
 const consentKey="bz-arrival-consent-v1";
 let memoryConsent=false;
 function consent(){try{return localStorage.getItem(consentKey)==="on"||memoryConsent}catch{return memoryConsent}}
+function decided(){try{return localStorage.getItem(consentKey)!==null||memoryConsent}catch{return memoryConsent}}
 function setConsent(on){memoryConsent=on;try{localStorage.setItem(consentKey,on?"on":"off")}catch{}}
 function start(s){
  if(!s||s.enabled||!s.config||!navigator.geolocation)return;
@@ -32,14 +33,14 @@ window.addEventListener("storage",e=>{if(e.key===consentKey){memoryConsent=e.new
 function showCustomer(s){
  if(!s.host||!s.host.isConnected)return;
  let box=s.host.querySelector("[data-presence-control]");
- if(!s.config){box?.remove();return}
+ if(!s.config||decided()){box?.remove();return}
  if(!box){box=document.createElement("aside");box.dataset.presenceControl="";box.style.cssText="margin:12px 0;padding:12px;border:1px solid #b3bfb8;border-radius:10px";box.innerHTML='<strong>Arrival status</strong><p style="margin:.4em 0">Optional: share whether you are at the shop while this booking is open. If you’re outside the shop radius, staff see an approximate distance but not your exact location.</p><button type="button" class="btn btn-light"></button><small role="status" style="display:block;margin-top:.45em"></small>';s.host.append(box);}
  box.querySelector("button").textContent=s.enabled?"Stop sharing":"Share arrival status";box.querySelector("button").disabled=Boolean(s.clearing);
  box.querySelector("small").textContent=s.message;
  box.querySelector("button").onclick=()=>{
   if(s.enabled){stopLocation();return}
   if(!navigator.geolocation){s.message="Location is not available on this device.";showCustomer(s);return}
-  setConsent(true);start(s);
+  void enableLocation().catch(err=>{s.message=err.message||"Location permission was not granted.";showCustomer(s);});
  };
 }
 function stop(s,clear){
