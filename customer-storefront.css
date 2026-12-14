@@ -53,3 +53,8 @@ body.bz-front-selected{--front-bg:#f7f6ee;--front-ink:#252b21;--front-line:#dcdc
  .bz-front-selected .bz-home-alert-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
  .bz-front-selected .bz-home-topbar #bzPushNotice{margin:3px 0 0;font-size:.74rem}
 }
+
+@media(min-width:601px){
+ .bz-front-selected .bz-home-topbar .top-actions :is(a.btn,button.btn),.bz-front-selected .bz-home-topbar .top-actions .pill{min-height:36px;padding:5px 10px;font-size:.78rem}
+ .bz-front-selected .bz-home-topbar .brand{min-height:36px}
+}

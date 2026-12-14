@@ -68,7 +68,12 @@ function control(db,ctx,open=false){
  const iosHelp="Tap Enable notifications to see how to set up booking alerts on iPhone or iPad.";
  const say=value=>{notice.textContent=value;if(dialog.open)detail.textContent=value};
  function sync(){
-  button.textContent=needsInstall?"Enable notifications":(ctx.on?"Turn off updates for ":"Enable updates for ")+ticket;
+  const label=needsInstall?"Enable notifications":(ctx.on?"Turn off updates for ":"Enable updates for ")+ticket;
+  if(button.dataset.compactAlerts==="true"){
+   button.textContent=ctx.on&&!needsInstall?"Turn off alerts":"Enable alerts";
+   button.setAttribute("aria-label",label);
+   button.title=label;
+  }else button.textContent=label;
   button.disabled=accept.disabled=busy||(!needsInstall&&!available);
   accept.hidden=showingGuide||(!needsInstall&&!available);
  }
