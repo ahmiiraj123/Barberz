@@ -61,7 +61,7 @@ nav.nav[aria-label="Admin navigation"] button.active{
 <main id="app"></main><footer class="footer">BARBERZ · CLOUD QUEUE · POWERED BY SUPABASE</footer></div>
 <div id="modalRoot"></div><div id="toastRoot"></div>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script defer src="ticket-announcement-engine.js?v=20261214-male-flow"></script>
+<script defer src="ticket-announcement-engine.js?v=20261214-custom-call"></script>
 <script>
 window.addEventListener("DOMContentLoaded",()=>{
 
@@ -118,7 +118,7 @@ async function loadCloud(){
   const role=data.staff_role,allowed=!!(user&&role);
   if(allowed&&(syncBusy||requestedRevision!==dashboardRevision)){scheduleCloudRefresh();return;}
   shopId=data.shop.id;state.shopName=data.shop.name;state.bookingsOpen=data.shop.bookings_open;if(requestedAudioRevision===audioPreferencesRevision)applyDashboardAudioSettings(data.shop);
-  authUser=user;isAdmin=allowed;canManageDashboardStaff=['owner','admin'].includes(role);
+  authUser=user;isAdmin=allowed;if(allowed&&dashboardMessageShop!==shopId){dashboardMessageShop=shopId;refreshDashboardMessage();}if(!allowed){dashboardMessageShop=null;dashboardCallMessage='';dashboardMessageSerial++;}canManageDashboardStaff=['owner','admin'].includes(role);
   state.chairs=allowed?(data.chairs||[]).map(fromDbChair):[];
   state.services=allowed?(data.services||[]).map(fromDbService):[];
   state.bookings=allowed?(data.appointments||[]).map(b=>fromDbBooking(b,true)):[];
@@ -195,7 +195,7 @@ function reserveNext(c,b){
 // Pre-rendered announcement clips: mono 16-bit PCM, 16 kHz. No browser TTS service is required.
 
 const dashboardSoundKey='barberz-dashboard-sound';
-let dashboardCallSpeed=100,dashboardCallVoice='female';
+let dashboardCallSpeed=100,dashboardCallVoice='female',dashboardCallMessage='',dashboardMessageShop=null,dashboardMessageSerial=0;
 let dashboardSoundEnabled=false, dashboardSoundEnabling=false, dashboardAudioContext=null, dashboardAudioSource=null, dashboardAudioSequence=0;
 let audioPreferencesRevision=0,dashboardAudioChannel=null,dashboardAudioRead=false;
 try{dashboardSoundEnabled=sessionStorage.getItem(dashboardSoundKey)==='yes'}catch(e){}
@@ -226,6 +226,7 @@ async function enableDashboardSounds(){
   setDashboardSoundEnabled(true);
   const engine=window.BarberzAnnouncements;
   if(engine&&!engine.naturalVoice(dashboardCallVoice))engine.load(dashboardCallVoice).catch(()=>{});
+  warmDashboardMessage();
   toast('Sounds enabled for this tab.');
  }catch(e){setDashboardSoundEnabled(false);toast('Sound could not be enabled. Check browser sound settings and try again.')}
  finally{dashboardSoundEnabling=false;render()}
@@ -240,6 +241,7 @@ function callDashboardNext(chairId,expectedTicketId){
  const c=state.chairs.find(x=>x.id===chairId),b=dashboardOffer(c),engine=window.BarberzAnnouncements;
  if(!b||b.id!==expectedTicketId)return toast('The queue changed. Check the ticket and try again.');
  if(!dashboardSoundEnabled)return toast('Tap Enable sounds before calling this ticket.');
+ const template=dashboardCallMessage,details={customer:b.name,barber:c.barber==='Unassigned'?b.barber:c.barber||b.barber};
  const serial=++dashboardAudioSequence,label=ticket(b)+' · Chair '+c.number;
  engine?.stopNatural();
  if(dashboardAudioSource){const prior=dashboardAudioSource;dashboardAudioSource=null;try{prior.stop();prior.disconnect()}catch(e){}}
@@ -256,14 +258,21 @@ function callDashboardNext(chairId,expectedTicketId){
    const ctx=await getDashboardAudioContext();
    if(serial!==dashboardAudioSequence)return;
    const current=next();if(!current)return toast('The queue changed. Check the ticket and try again.');
-   const audio=await engine.buffer(ctx,current.row.number,current.chair.number,dashboardCallVoice,dashboardCallSpeed);
+   let audio,usedDefault=false;
+   if(template){
+    toast('Preparing the custom announcement…');
+    try{audio=await engine.customBuffer(ctx,current.row.number,current.chair.number,dashboardCallVoice,dashboardCallSpeed,template,details);}
+    catch{usedDefault=true;}
+   }
+   if(!audio)audio=await engine.buffer(ctx,current.row.number,current.chair.number,dashboardCallVoice,dashboardCallSpeed);
    if(serial!==dashboardAudioSequence)return;
    if(!next())return toast('The queue changed. Check the ticket and try again.');
    playDashboardBuffer(ctx,audio);
    announced();
+   if(usedDefault)toast('Custom voice unavailable. Played the standard call for '+label);
   }catch(e){if(serial!==dashboardAudioSequence)return;setDashboardSoundEnabled(false);render();toast(label+' · Sound blocked. Tap Enable sounds and try again.')}
  }
- if(!engine?.playNatural(b.number,c.number,dashboardCallVoice,dashboardCallSpeed,announced,fallback))fallback();
+ if(!engine?.playNatural(b.number,c.number,dashboardCallVoice,dashboardCallSpeed,announced,fallback,template,details))fallback();
 }
 function allWaiting(){return state.bookings.filter(b=>b.status==='waiting').sort((a,b)=>a.number-b.number)}
 function waitingFor(c){return state.bookings.filter(b=>b.chairId===c.id&&b.status==='waiting').sort((a,b)=>a.number-b.number)}
@@ -414,19 +423,35 @@ function applyDashboardAudioSettings(row){
  if(!['male','female'].includes(row?.call_voice)||!Number.isFinite(speed)||speed<75||speed>150)return false;
  dashboardCallVoice=row.call_voice;dashboardCallSpeed=speed;audioPreferencesRevision++;return true;
 }
+function warmDashboardMessage(){
+ const engine=window.BarberzAnnouncements;
+ if(dashboardSoundEnabled&&dashboardCallMessage&&engine&&!engine.naturalVoice(dashboardCallVoice))engine.warmCustom(dashboardCallVoice).catch(()=>{});
+}
+async function refreshDashboardMessage(){
+ if(!shopId||!isAdmin)return;
+ const shop=shopId,serial=++dashboardMessageSerial;
+ try{
+  const r=await db.from('barberz_call_templates').select('body').eq('shop_id',shop).maybeSingle();
+  if(r.error)throw r.error;
+  if(shopId!==shop||!isAdmin||serial!==dashboardMessageSerial)return;
+  dashboardCallMessage=window.BarberzAnnouncements.normalizeTemplate(r.data?.body);
+  warmDashboardMessage();
+ }catch{if(dashboardMessageShop===shop&&serial===dashboardMessageSerial)dashboardMessageShop=null;}
+}
 async function refreshDashboardAudio(){
  if(!shopId||!isAdmin||dashboardAudioRead)return;
  dashboardAudioRead=true;const shop=shopId,revision=++audioPreferencesRevision;
  try{
+  refreshDashboardMessage();
   const result=await db.from('shops').select('call_voice,call_speed_percent').eq('id',shop).maybeSingle();
-  if(!result.error&&shopId===shop&&isAdmin&&revision===audioPreferencesRevision)applyDashboardAudioSettings(result.data);
+  if(!result.error&&shopId===shop&&isAdmin&&revision===audioPreferencesRevision){applyDashboardAudioSettings(result.data);warmDashboardMessage();}
  }catch{}finally{dashboardAudioRead=false;}
 }
 try{if(typeof BroadcastChannel==='function'){dashboardAudioChannel=new BroadcastChannel('barberz-call-audio');dashboardAudioChannel.onmessage=e=>{if(e.data?.shop===shopId)refreshDashboardAudio();};}}catch{}
 window.addEventListener('focus',refreshDashboardAudio);
 window.addEventListener('pageshow',e=>{if(e.persisted)refreshDashboardAudio();});
 function scheduleCloudRefresh(){clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{if($('#modalRoot').innerHTML)return;if(cloudLoading||syncBusy){scheduleCloudRefresh();return}loadCloud()},350)}
-db.channel('barberz-live-admin').on('postgres_changes',{event:'*',schema:'public',table:'chairs'},scheduleCloudRefresh).on('postgres_changes',{event:'*',schema:'public',table:'services'},scheduleCloudRefresh).on('postgres_changes',{event:'*',schema:'public',table:'appointments'},scheduleCloudRefresh).on('postgres_changes',{event:'UPDATE',schema:'public',table:'shops'},payload=>{if(payload.new?.id===shopId&&isAdmin){applyDashboardAudioSettings(payload.new);scheduleCloudRefresh();}}).subscribe();
+db.channel('barberz-live-admin').on('postgres_changes',{event:'*',schema:'public',table:'chairs'},scheduleCloudRefresh).on('postgres_changes',{event:'*',schema:'public',table:'services'},scheduleCloudRefresh).on('postgres_changes',{event:'*',schema:'public',table:'appointments'},scheduleCloudRefresh).on('postgres_changes',{event:'*',schema:'public',table:'barberz_call_templates'},payload=>{if(payload.new?.shop_id===shopId)refreshDashboardMessage();}).on('postgres_changes',{event:'UPDATE',schema:'public',table:'shops'},payload=>{if(payload.new?.id===shopId&&isAdmin){applyDashboardAudioSettings(payload.new);scheduleCloudRefresh();}}).subscribe();
 loadCloud();
 })();
 

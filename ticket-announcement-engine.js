@@ -134,6 +134,55 @@ function callText(ticket,chair){
  if(!/^\d+$/.test(t)||!Number.isSafeInteger(c)||c<1)throw Error('Invalid announcement number');
  return 'Bee '+t.split('').map(x=>digits[Number(x)]).join(' ')+', please come to chair '+words(c)+'. We are ready to serve you.';
 }
+const defaultTemplate='{booking}, please come to chair {chair}. We are ready to serve you.';
+function normalizeTemplate(value){
+ const text=String(value||'').trim();
+ if(!text||text===defaultTemplate)return '';
+ if(text.length>160||/[{}<>]/.test(text.replace(/\{(?:booking|customer|barber|chair)\}/g,'')))throw Error('Use the available fields and keep the message within 160 characters.');
+ return text;
+}
+function customLine(ticket,chair,template,details={}){
+ const t=String(ticket).padStart(3,'0'),c=Number(chair);
+ if(!/^\d+$/.test(t)||!Number.isSafeInteger(c)||c<1)throw Error('Invalid announcement number');
+ function name(value,fallback){return String(value||'').replace(/[{}<>\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,70)||fallback;}
+ const spoken={
+  booking:'Bee '+t.split('').map(x=>digits[Number(x)]).join(' '),chair:words(c),
+  customer:name(details.customer,'our customer'),barber:name(details.barber,'your barber')
+ };
+ return normalizeTemplate(template).replace(/\{(booking|customer|barber|chair)\}/g,(_,key)=>spoken[key]);
+}
+let voiceWorker=null,workerSerial=0;
+const voicePending=new Map();
+function clearVoiceWorker(){
+ voiceWorker?.terminate();voiceWorker=null;
+ for(const p of voicePending.values()){clearTimeout(p.timer);p.reject(Error('Custom announcement voice unavailable'));}
+ voicePending.clear();
+}
+function workerAudio(voice,line){
+ if(!voiceWorker){
+  voiceWorker=new Worker(new URL('announcement-custom-worker.js?v=20261214-custom-call',assetRoot),{type:'module'});
+  voiceWorker.onmessage=({data})=>{
+   const p=voicePending.get(data.id);if(!p)return;
+   clearTimeout(p.timer);voicePending.delete(data.id);
+   if(data.error)p.reject(Error(data.error));else p.resolve(data.bytes);
+  };
+  voiceWorker.onerror=clearVoiceWorker;
+ }
+ return new Promise((resolve,reject)=>{
+  const id=++workerSerial;
+  voicePending.set(id,{resolve,reject,timer:setTimeout(clearVoiceWorker,65000)});
+  voiceWorker.postMessage({id,voice,line});
+ });
+}
+async function customBuffer(ctx,ticket,chair,voice,percent,template,details){
+ const bytes=await workerAudio(voice,customLine(ticket,chair,template,details)),decoded=await ctx.decodeAudioData(bytes);
+ const data=decoded.getChannelData(0),ratio=decoded.sampleRate/SAMPLE_RATE,n=Math.floor((data.length-1)/ratio);
+ const pcm=new Float32Array(n);
+ for(let i=0;i<n;i++){const j=Math.floor(i*ratio),f=i*ratio-j;pcm[i]=data[j]*(1-f)+data[j+1]*f;}
+ const output=stretch(pcm,rateOf(percent)),buf=ctx.createBuffer(1,output.length,SAMPLE_RATE);
+ buf.getChannelData(0).set(output);
+ return buf;
+}
 const known={
  female:new Set(['samantha','karen','moira','tessa','victoria','serena','kate','fiona','susan','zira','jenny','aria','michelle','sonia','libby','natasha','allison','ava','emma','catherine']),
  male:new Set(['daniel','oliver','alex','lee','aaron','rishi','tom','arthur','ryan','guy','davis','mark','david','george','william','gareth','brian','andrew'])
@@ -158,12 +207,12 @@ function stopNatural(){
  const current=speaking;speaking=null;clearTimeout(current.timer);
  try{window.speechSynthesis.cancel()}catch{}
 }
-function playNatural(ticket,chair,voice,percent,onStart,onFallback){
+function playNatural(ticket,chair,voice,percent,onStart,onFallback,template,details){
  const selected=naturalVoice(voice);
  if(!selected)return false;
  let utterance;
  try{
-  utterance=new window.SpeechSynthesisUtterance(callText(ticket,chair));
+  utterance=new window.SpeechSynthesisUtterance(template?customLine(ticket,chair,template,details):callText(ticket,chair));
   utterance.lang=selected.lang;utterance.voice=selected;utterance.rate=rateOf(percent);utterance.pitch=1;utterance.volume=1;
  }catch{return false;}
  stopNatural();
@@ -179,5 +228,5 @@ function playNatural(ticket,chair,voice,percent,onStart,onFallback){
 }
 // Some devices populate their voice list asynchronously on the first call.
 try{window.speechSynthesis?.getVoices();}catch{}
-window.BarberzAnnouncements=Object.freeze({load,buffer,source,naturalVoice,playNatural,stopNatural});
+window.BarberzAnnouncements=Object.freeze({load,buffer,source,naturalVoice,playNatural,stopNatural,defaultTemplate,normalizeTemplate,customLine,customBuffer,warmCustom:voice=>workerAudio(voice,null)});
 })();

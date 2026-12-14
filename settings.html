@@ -23,7 +23,17 @@
 <form id="settingsServiceForm" hidden><h3 id="serviceFormHeading">Add service</h3><label class="field" for="serviceName">Service name<input id="serviceName" required maxlength="120" placeholder="e.g. Beard shaping"></label><label class="field" for="serviceMinutes">Duration (minutes)<input id="serviceMinutes" required type="number" min="5" step="1"></label><label class="field" for="servicePrice">Price (£)<input id="servicePrice" required type="number" min="0" step="0.01"></label><div class="actions"><button class="button" id="saveService">Save service</button><button class="button secondary" type="button" id="cancelService">Cancel</button><button class="button secondary" type="button" id="archiveService" hidden>Remove from menu</button></div></form>
 <p class="status" id="serviceStatus" role="status" aria-live="polite"></p><ul id="settingsServiceList" class="grid" aria-label="Active services"></ul></section>
 <section class="panel" id="reportsPanel" hidden aria-labelledby="reportsHeading"><h2 id="reportsHeading">History &amp; reports</h2><p class="muted">Past bookings, completed visits and barber performance.</p><div class="actions"><a href="history.html?ui=shop-reports" class="button secondary">Customer history</a><a href="stats.html?ui=shop-reports" class="button secondary">Sales today &amp; statistics</a></div></section>
-<section class="panel" id="soundPanel" hidden aria-labelledby="soundHeading"><h2 id="soundHeading">Call announcement sound</h2><p class="muted">Male uses the same built-in voice on every device, with booking numbers spoken in one take. Female uses a matching device voice when available, or the built-in female voice.</p><form id="speedForm"><span class="field" id="callVoiceLabel">Announcement voice</span><div id="callVoice" class="voice-choice" role="group" aria-labelledby="callVoiceLabel"><button type="button" data-call-voice="male" aria-pressed="false">Male</button><button type="button" data-call-voice="female" aria-pressed="false">Female</button></div><label class="field" for="soundSpeed">Speed <output id="soundSpeedValue" for="soundSpeed">100%</output></label><input id="soundSpeed" type="range" min="75" max="150" step="1" value="100"><div class="actions"><button type="button" id="testSound" class="button secondary">Test sound</button><button type="submit" id="saveSpeed" class="button">Save speed</button></div></form><p class="status" id="soundStatus" role="status" aria-live="polite"></p></section>
+<section class="panel" id="soundPanel" hidden aria-labelledby="soundHeading"><h2 id="soundHeading">Call announcement sound</h2><p class="muted">Male uses the same built-in voice on every device, with booking numbers spoken in one take. Female uses a matching device voice when available, or the built-in female voice.</p><form id="speedForm"><span class="field" id="callVoiceLabel">Announcement voice</span><div id="callVoice" class="voice-choice" role="group" aria-labelledby="callVoiceLabel"><button type="button" data-call-voice="male" aria-pressed="false">Male</button><button type="button" data-call-voice="female" aria-pressed="false">Female</button></div><label class="field" for="soundSpeed">Speed <output id="soundSpeedValue" for="soundSpeed">100%</output></label><input id="soundSpeed" type="range" min="75" max="150" step="1" value="100"><div class="actions"><button type="button" id="testSound" class="button secondary">Test sound</button><button type="submit" id="saveSpeed" class="button">Save speed</button></div></form><p class="status" id="soundStatus" role="status" aria-live="polite"></p>
+<form id="announcementMessageForm"><label class="field" for="announcementMessage">Announcement message</label>
+<textarea id="announcementMessage" maxlength="160" rows="3" style="width:100%;resize:vertical" aria-describedby="announcementMessageHelp" disabled></textarea>
+<p class="muted" id="announcementMessageHelp">Insert the fields you want the announcement to say. Names will be heard by anyone in the shop if included. Test sound uses sample names. The custom voice may take longer to load the first time.</p>
+<div class="actions" id="announcementFields" role="group" aria-label="Insert announcement field">
+<button type="button" class="button secondary" data-message-field="{booking}">Order number</button>
+<button type="button" class="button secondary" data-message-field="{customer}">Customer name</button>
+<button type="button" class="button secondary" data-message-field="{barber}">Barber name</button>
+<button type="button" class="button secondary" data-message-field="{chair}">Chair number</button>
+</div><div class="actions"><button type="submit" class="button" id="saveAnnouncementMessage" disabled>Save message</button><button type="button" class="button secondary" id="resetAnnouncementMessage" disabled>Use default wording</button></div>
+<p class="status" id="announcementMessageStatus" role="status" aria-live="polite"></p></form></section>
 <section class="panel" id="chairsPanel" hidden aria-labelledby="chairsHeading">
 <div class="row"><div><h2 id="chairsHeading">Chairs</h2><p class="muted">New chairs take the next number. Assign a barber later from Edit chair.</p></div><button type="button" id="openAddChair" class="button" hidden>Add chair</button></div>
 <p class="status" id="status" role="status" aria-live="polite"></p>
@@ -39,7 +49,7 @@
 </form><p class="status" id="staffStatus" role="status" aria-live="polite"></p><ul id="staffList" class="grid" aria-label="Barber profiles"></ul>
 </section></main></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="ticket-announcement-engine.js?v=20261214-male-flow"></script>
+<script src="ticket-announcement-engine.js?v=20261214-custom-call"></script>
 <script>
 const db=window.supabase.createClient('https://rbaavcndlqzlykjpvgut.supabase.co','sb_publishable_SeUI225CxxQmNl_rxq0U6g_zv2kg3df');
 const el=id=>document.getElementById(id);
@@ -85,7 +95,7 @@ async function loadSettings(){
   canManageStaff=['owner','admin'].includes(member.data.role);
   el('servicesPanel').hidden=false;void loadServices();
   el('adminShortcut').hidden=false;el('authToggle').hidden=false;el('openAddChair').hidden=!canManageStaff;
-  if(canManageStaff){el('reportsPanel').hidden=false;el('soundPanel').hidden=false;el('staffPanel').hidden=false;el('soundSpeed').value=String(shop.data.call_speed_percent||100);savedCallVoice=shop.data.call_voice==='male'?'male':'female';renderVoiceChoice();renderCallSpeed();await loadStaff();}else{el('loyaltyPanel').hidden=true;}
+  if(canManageStaff){el('reportsPanel').hidden=false;el('soundPanel').hidden=false;el('staffPanel').hidden=false;el('soundSpeed').value=String(shop.data.call_speed_percent||100);savedCallVoice=shop.data.call_voice==='male'?'male':'female';renderVoiceChoice();renderCallSpeed();loadAnnouncementMessage();await loadStaff();}else{el('loyaltyPanel').hidden=true;}
  }catch(e){showGate('Settings could not load. Refresh this page to try again.')}
 }
 const staffFields='id,full_name,phone,email,is_active';
@@ -183,6 +193,40 @@ el('callVoice').addEventListener('click',e=>{
 el('speedForm').addEventListener('submit',e=>{
  e.preventDefault();saveAudioSetting(null,Number(el('soundSpeed').value));
 });
+let announcementReady=false,announcementSaving=false;
+function announcementMessageStatus(text){el('announcementMessageStatus').textContent=text;}
+async function loadAnnouncementMessage(){
+ const shop=shopId;
+ try{
+  const result=await db.from('barberz_call_templates').select('body').eq('shop_id',shop).maybeSingle();
+  if(result.error)throw result.error;
+  if(shopId!==shop||!canManageStaff)return;
+  const engine=window.BarberzAnnouncements,value=engine.normalizeTemplate(result.data?.body);
+  el('announcementMessage').value=value||engine.defaultTemplate;
+  announcementReady=true;
+  for(const id of ['announcementMessage','saveAnnouncementMessage','resetAnnouncementMessage'])el(id).disabled=false;
+ }catch{announcementMessageStatus('Could not load the announcement message. Refresh to try again.');}
+}
+el('announcementFields').addEventListener('click',e=>{
+ const token=e.target.closest('[data-message-field]')?.dataset.messageField;if(!announcementReady||!token)return;
+ const input=el('announcementMessage'),start=input.selectionStart,end=input.selectionEnd;
+ if(input.value.length+token.length-(end-start)>input.maxLength){announcementMessageStatus('The message can contain up to 160 characters.');return;}
+ input.setRangeText(token,start,end,'end');input.focus();announcementMessageStatus('');
+});
+el('resetAnnouncementMessage').addEventListener('click',()=>{el('announcementMessage').value=window.BarberzAnnouncements.defaultTemplate;announcementMessageStatus('Default wording restored in the draft. Save message to apply it.');});
+el('announcementMessageForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ if(!canManageStaff||!shopId||!announcementReady||announcementSaving)return;
+ let body;try{body=window.BarberzAnnouncements.normalizeTemplate(el('announcementMessage').value);}catch(e){announcementMessageStatus(e.message);return;}
+ announcementSaving=true;el('saveAnnouncementMessage').disabled=true;
+ try{
+  const r=await db.from('barberz_call_templates').upsert({shop_id:shopId,body},{onConflict:'shop_id'}).select('body').single();
+  if(r.error||r.data?.body!==body)throw r.error||Error('Save not confirmed');
+  try{audioSettingsChannel?.postMessage({shop:shopId});}catch{}
+  announcementMessageStatus('Announcement message saved.');
+ }catch{announcementMessageStatus('Message was not saved. Try again.');}
+ finally{announcementSaving=false;el('saveAnnouncementMessage').disabled=false;}
+});
 el('testSound').addEventListener('click',()=>{
  if(!canManageStaff||audioSettingSaving)return;
  const sequence=++previewSequence,speed=Number(el('soundSpeed').value),voice=savedCallVoice,engine=window.BarberzAnnouncements;
@@ -191,6 +235,8 @@ el('testSound').addEventListener('click',()=>{
  const AudioClass=window.AudioContext||window.webkitAudioContext;
  let audioReady=null;
  if(AudioClass){try{previewContext ||= new AudioClass();if(previewContext.state!=='running')audioReady=previewContext.resume().catch(()=>{});}catch{}}
+ let template='';try{if(announcementReady)template=engine.normalizeTemplate(el('announcementMessage').value);}catch(e){speedStatus(e.message);return;}
+ const sampleNames={customer:'Alex',barber:'Sam'};
  const label=(voice==='male'?'male':'female')+' voice sample at '+speed+'% · Test only, no booking is called.';
  async function fallback(){
   try{
@@ -200,14 +246,15 @@ el('testSound').addEventListener('click',()=>{
    }
    if(sequence!==previewSequence)return;
    if(previewContext.state!=='running')throw Error('Audio unavailable');
-   const sample=await engine.buffer(previewContext,85,1,voice,speed);
+   if(template)speedStatus('Preparing the custom voice. The first load may take a moment…');
+   const sample=template?await engine.customBuffer(previewContext,85,1,voice,speed,template,sampleNames):await engine.buffer(previewContext,85,1,voice,speed);
    if(sequence!==previewSequence)return;
    const source=engine.source(previewContext,sample);
    source.connect(previewContext.destination);source.onended=()=>{source.disconnect();if(previewSource===source)previewSource=null;};
    source.start();previewSource=source;speedStatus('Playing built-in '+label);
   }catch(e){if(sequence===previewSequence)speedStatus('Sound could not play. Check your browser or device sound settings, then try again.');}
  }
- if(!engine?.playNatural(85,1,voice,speed,voiceName=>{if(sequence===previewSequence)speedStatus('Playing natural '+label+' Device voice: '+voiceName+'.');},fallback))fallback();
+ if(!engine?.playNatural(85,1,voice,speed,voiceName=>{if(sequence===previewSequence)speedStatus('Playing natural '+label+' Device voice: '+voiceName+'.');},fallback,template,sampleNames))fallback();
 });
 el('openStaff').addEventListener('click',()=>showStaffForm());
 el('cancelStaff').addEventListener('click',()=>{closeStaffForm();staffMessage('')});
