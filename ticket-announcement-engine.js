@@ -2,7 +2,7 @@
 'use strict';
 const SAMPLE_RATE=16000;
 const assetRoot=new URL('.',document.currentScript.src);
-const voices=new Map(),callBuffers=new WeakMap();
+const voices=new Map(),callBuffers=new WeakMap(),malePhrasePacks=new Map();
 function voiceKey(voice){return voice==='male'?'male':'female'}
 function clipSamples(value){
  const raw=atob(value),out=new Float32Array(raw.length/2);
@@ -37,6 +37,46 @@ function joinClips(set,ticketNumber,chairNumber){
  for(const [key,ms] of parts){merged.set(set[key],offset);offset+=set[key].length+ms*16;}
  return merged;
 }
+// The male voice speaks the whole booking code in one take. Join only at the
+// comma before the chair instruction; never splice the individual digits.
+const maleFlowVersion='20261214-male-flow';
+function malePack(name){
+ if(!malePhrasePacks.has(name)){
+  if(malePhrasePacks.size>=12)malePhrasePacks.delete(malePhrasePacks.keys().next().value);
+  const url=new URL('announcement-male-flow/'+name+'.json?v='+maleFlowVersion,assetRoot);
+  const pending=fetch(url,{signal:typeof AbortSignal?.timeout==='function'?AbortSignal.timeout(3000):undefined})
+   .then(r=>{if(!r.ok)throw Error('Male announcement phrase unavailable');return r.json()})
+   .catch(e=>{if(malePhrasePacks.get(name)===pending)malePhrasePacks.delete(name);throw e});
+  malePhrasePacks.set(name,pending);
+ }
+ return malePhrasePacks.get(name);
+}
+async function malePhrases(ticketNumber,chairNumber,ctx){
+ const ticket=String(ticketNumber).padStart(3,'0'),chair=Number(chairNumber);
+ if(!/^\d{3}$/.test(ticket)||!Number.isInteger(chair)||chair<1||chair>100)throw Error('Male phrase out of range');
+ const [numbers,chairs]=await Promise.all([malePack('numbers-'+Math.floor(Number(ticket)/25)),malePack('chairs-'+Math.floor((chair-1)/10))]);
+ async function samples(encoded){
+  if(typeof encoded!=='string')throw Error('Missing male phrase');
+  const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+  const decoded=await ctx.decodeAudioData(bytes.buffer),data=decoded.getChannelData(0);
+  let start=0,end=data.length-1;
+  while(start<end&&Math.abs(data[start])<.008)start++;
+  while(end>start&&Math.abs(data[end])<.008)end--;
+  if(start>=end)throw Error('Empty male phrase');
+  start=Math.max(0,start-Math.round(decoded.sampleRate*.022));
+  end=Math.min(data.length-1,end+Math.round(decoded.sampleRate*.027));
+  const ratio=decoded.sampleRate/SAMPLE_RATE,n=Math.floor((end-start)/ratio),out=new Float32Array(n);
+  for(let i=0;i<n;i++){
+   const src=start+i*ratio,j=Math.floor(src),f=src-j;
+   out[i]=(data[j]*(1-f)+data[j+1]*f)*Math.min(1,i/96,(n-1-i)/96);
+  }
+  return out;
+ }
+ const [code,instruction]=await Promise.all([samples(numbers[ticket]),samples(chairs['chair'+chair])]);
+ const pause=Math.round(SAMPLE_RATE*.115),pcm=new Float32Array(code.length+pause+instruction.length);
+ pcm.set(code);pcm.set(instruction,code.length+pause);
+ return pcm;
+}
 // Waveform-aligned overlap/add changes duration while playing each frame at its original pitch.
 function stretch(input,rate){
  if(rate===1)return input;
@@ -70,7 +110,8 @@ async function buffer(ctx,ticket,chair,voice,percent){
  const key=voiceKey(voice),rate=rateOf(percent),id=[key,ticket,chair,rate].join(':');
  let cache=callBuffers.get(ctx);if(!cache){cache=new Map();callBuffers.set(ctx,cache)}
  if(cache.has(id))return cache.get(id);
- const pcm=stretch(joinClips(await load(key),ticket,chair),rate);
+ const raw=key==='male'?await malePhrases(ticket,chair,ctx).catch(async()=>joinClips(await load(key),ticket,chair)):joinClips(await load(key),ticket,chair);
+ const pcm=stretch(raw,rate);
  const output=ctx.createBuffer(1,pcm.length,SAMPLE_RATE);
  output.getChannelData(0).set(pcm);
  if(cache.size>=8)cache.delete(cache.keys().next().value);
