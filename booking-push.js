@@ -94,5 +94,16 @@ function restore(db,bookings,user){
   if(activeKey!==target.id){activeKey=target.id;control(db,target,false)}
  }else if(box){activeKey=null;box.hidden=true;document.getElementById("bzPushDialog")?.close();}
 }
-window.BZBookingPush=Object.freeze({offer,restore});
+let guestHintDismissed=false;
+function showGuestSetupHint(form,signedIn){
+ const hint=form?.querySelector(".bz-ios-guest-hint");
+ if(!hint)return;
+ hint.hidden=Boolean(signedIn)||!ios||installed||guestHintDismissed;
+ if(!hint.hidden)hint.querySelector("button").onclick=()=>{
+  guestHintDismissed=true;
+  hint.hidden=true;
+  form.querySelector('input[name="name"]')?.focus();
+ };
+}
+window.BZBookingPush=Object.freeze({offer,restore,showGuestSetupHint});
 })();
