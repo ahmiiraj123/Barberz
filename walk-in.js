@@ -8,6 +8,7 @@ const sessionKey="bz-walkin-key-v1", doneKey="bz-walkin-submitted-v1", intentKey
 const valid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const active=["waiting","called","serving"];
 const reminderKey="bz-owned-active-reminder-v1";
+let draft=null,firstFlow=true;
 let bookingDetail=null,shopId=null,servicesBusy=false,serviceRevision=0,pushAfterServices=false;
 let key=null,record=null,viewer=null,otherBooking=null,mode="login",ready=false,failure=false,busy=false,linkBusy=false,revision=0,offered="";
 function get(k){try{return localStorage.getItem(k)}catch{return null}}
@@ -36,10 +37,10 @@ function paint(){
  $("badge").classList.toggle("done",Boolean(record&&active.includes(record.status)));
  reveal("details",ready&&!failure&&!record&&!otherBooking);
  reveal("retry",failure);
- reveal("chooseServices",!failure&&canChoose());
+ reveal("chooseServices",!failure&&(!!draft||canChoose()));
  reveal("serviceSummary",Boolean(bookingDetail?.service_ids?.length));
  $("serviceSummary").textContent=bookingDetail?.service_ids?.length?bookingDetail.service_summary||"Services saved":"";
- if(!canChoose()&&!servicesBusy)close("serviceDialog");
+ if(!canChoose()&&!draft&&!servicesBusy)close("serviceDialog");
  reveal("activeLink",Boolean(otherBooking||record));
  reveal("newVisit",Boolean(record&&!active.includes(record.status)));
  const reward=Boolean(record&&!["cancelled","no_show"].includes(record.status));
@@ -57,7 +58,7 @@ function paint(){
   $("description").textContent=record.status==="called"&&record.chair_number?"Please come to Chair "+record.chair_number+".":active.includes(record.status)?"Keep this number handy. Choose your services below if you haven’t already.":"This ticket is no longer in the queue.";
  }else if(ready&&!failure){
   $("badge").textContent="Not in queue yet";
-  $("description").textContent="Add your name and phone to join. Your final booking number is issued after check-in.";
+  $("description").textContent="Your booking number is issued after you confirm your services.";
  }
  if(reward){
   $("loyaltyTitle").textContent=record?.linked?"Booking linked to your account":"Earn a point for this visit";
@@ -114,16 +115,16 @@ async function getDetail(booking,proof){
  return r.data?.[0]||null;
 }
 async function showServices(){
- if(!canChoose()||$("serviceDialog").open)return;
- const run=++serviceRevision,id=record.appointment_id;
- $("serviceTicket").textContent="Booking "+ticket(record.ticket_number)+" · Add services to this ticket.";
+ if((!draft&&!canChoose())||$("serviceDialog").open)return;
+ const run=++serviceRevision,id=record?.appointment_id||null;
+ $("serviceTicket").textContent=draft?"Check-in "+prepared()+" · Confirm services to join the shop queue.":"Booking "+ticket(record.ticket_number)+" · Add services to this ticket.";
  $("serviceError").textContent="Loading services…";
  $("saveServices").disabled=true;
  const list=$("serviceOptions");list.replaceChildren(Object.assign(document.createElement("legend"),{textContent:"Available services"}));
  $("serviceDialog").showModal();
  try{
   const r=await db.from("services").select("id,name,price_pence,duration_minutes").eq("shop_id",await shop()).eq("active",true).order("created_at");
-  if(run!==serviceRevision||record?.appointment_id!==id||!$("serviceDialog").open)return;
+  if(run!==serviceRevision||(record?.appointment_id||null)!==id||!$("serviceDialog").open)return;
   if(r.error)throw r.error;
   for(const service of r.data||[]){
    const label=document.createElement("label");
@@ -139,9 +140,10 @@ async function showServices(){
 }
 $("serviceForm").onsubmit=async e=>{
  e.preventDefault();
- if(servicesBusy||!canChoose())return;
+ if(servicesBusy||(!draft&&!canChoose()))return;
  const ids=new FormData(e.target).getAll("services");
  if(!ids.length){$("serviceError").textContent="Choose at least one service.";return}
+ if(draft){await confirmDraft(ids);return;}
  const b=record,proof=useKey();
  servicesBusy=true;$("saveServices").disabled=true;$("serviceError").textContent="";
  try{
@@ -156,7 +158,8 @@ $("serviceForm").onsubmit=async e=>{
  finally{servicesBusy=false;$("saveServices").disabled=false;}
 };
 $("chooseServices").onclick=()=>void showServices();
-$("closeServices").onclick=()=>close("serviceDialog");
+$("closeServices").onclick=()=>{if(!busy)close("serviceDialog")};
+$("serviceDialog").addEventListener("cancel",e=>{if(busy)e.preventDefault()});
 $("serviceDialog").addEventListener("close",()=>{serviceRevision++;if(pushAfterServices){pushAfterServices=false;notify(true)}});
 
 async function load(initial=false){
@@ -167,10 +170,13 @@ async function load(initial=false){
   viewer=s.data.session?.user||null;
   const r=await db.rpc("bz_walkin_status",{p_checkin_key:requestKey});
   if(r.error)throw r.error;if(run!==revision)return;
-  const found=r.data||null;
+  let found=r.data||null;
   const existing=found&&active.includes(found.status)?null:await findOther();
   if(run!==revision)return;
-  if(existing){close("detailsDialog");goToActive();return}
+  if(existing){draft=null;close("detailsDialog");close("serviceDialog");goToActive();return}
+  if(found&&!active.includes(found.status)&&(initial||firstFlow)&&!(viewer&&!found.linked&&get(intentKey)===requestKey)){
+   renewKey(requestKey);found=null;
+  }
   const detail=found&&active.includes(found.status)?await getDetail(found,requestKey):null;
   if(run!==revision)return;
   // A submitted flag is not a booking. Rotate a stale reference only after
@@ -183,7 +189,20 @@ async function load(initial=false){
   else{offered="";notify(false);}
   paint();
   if(record&&viewer&&!record.linked&&get(intentKey)===key)await linkBooking();
-  else if(initial||stale)openDetails();
+  else if(!record&&!draft&&(initial||stale||firstFlow)){
+   if(viewer){
+    try{
+     const self=viewer.id;
+     const profile=await db.from("customer_profiles").select("full_name,phone").eq("user_id",self).maybeSingle();
+     if(run!==revision)return;
+     const n=profile.data?.full_name?.trim(),p=profile.data?.phone?.trim();
+     if(!profile.error&&n&&p?.replace(/\D/g,"").length>=7){
+      firstFlow=false;draft={name:n,phone:p,owner:self};void showServices();return;
+     }
+    }catch{}
+   }
+   if(run===revision){firstFlow=false;openDetails()}
+  }
  }catch(e){
   if(run!==revision)return;
   failure=true;ready=true;
@@ -193,29 +212,34 @@ async function load(initial=false){
 }
 async function create(form){
  if(busy)return;
- busy=true;$("joinQueue").disabled=true;$("formError").textContent="";reveal("findExisting",false);
+ const n=$("name").value.trim(),p=$("phone").value.trim();
+ $("formError").textContent="";
+ if(!n||p.replace(/\D/g,"").length<7){$("formError").textContent="Enter your name and a valid mobile number.";return}
+ draft={name:n,phone:p,owner:viewer?.id||null};close("detailsDialog");await showServices();
+}
+async function confirmDraft(ids){
+ const details=draft;
+ if(!details||busy)return;
+ busy=true;servicesBusy=true;$("saveServices").disabled=true;$("serviceError").textContent="";
  try{
-  const n=$("name").value.trim(),p=$("phone").value.trim();
-  if(!n||p.replace(/\D/g,"").length<7){$("formError").textContent="Enter your name and a valid mobile number.";return;}
   const action=async()=>{
-   if(record||otherBooking)return;
-   if(await findOther()){close("detailsDialog");goToActive();return}
+   const session=await db.auth.getSession();
+   if(session.error)throw session.error;
+   if((session.data.session?.user?.id||null)!==details.owner){draft=null;close("serviceDialog");void load(true);return}
+   if(await findOther()){draft=null;close("serviceDialog");goToActive();return}
    const current=useKey();
-   const r=await db.rpc("bz_create_walkin_checkin",{p_checkin_key:current,p_name:n,p_phone:p});
-   if(r.error){
-    if(r.error.code==="PBA01"){if(await findOther()){close("detailsDialog");goToActive();return}$("formError").textContent="An active booking already uses this account or mobile number. Open your existing booking instead.";reveal("findExisting",true);return}
-    if(r.error.code==="42501"){$("formError").textContent="This ticket already exists. Sign in or find it using your booking number.";reveal("findExisting",true);return}
-    $("formError").textContent=r.error.message||"Could not join the queue. Try again.";return;
+   const r=await db.rpc("bz_confirm_walkin_services",{p_checkin_key:current,p_name:details.name,p_phone:details.phone,p_services:ids});
+   if(r.error){if(r.error.code==="PBA01"&&await findOther()){draft=null;close("serviceDialog");goToActive();return}
+    throw r.error;
    }
-   if(!r.data?.appointment_id)throw Error("No ticket returned");
-   revision++;record=r.data;set(doneKey,current);otherBooking=null;failure=false;
-   refreshHomePointers(true);form.reset();close("detailsDialog");paint();
-   try{bookingDetail=await getDetail(record,current);paint()}catch{reveal("retry",true)}
-   if(canChoose()){pushAfterServices=true;void showServices()}else notify(true);
+   if(!r.data?.appointment_id)throw Error("Could not confirm your ticket. Try again here.");
+   revision++;record=r.data;draft=null;set(doneKey,current);failure=false;
+   bookingDetail={service_ids:ids,service_summary:"Services saved"};refreshHomePointers(true);
+   $("checkIn").reset();close("serviceDialog");paint();notify(true);void load(false);
   };
   if(navigator.locks?.request)await navigator.locks.request("barberz-create-customer-booking",action);else await action();
- }catch{$("formError").textContent="Could not confirm the check-in. Retry here to avoid creating a second ticket.";}
- finally{busy=false;$("joinQueue").disabled=false;}
+ }catch(e){$("serviceError").textContent=e.message||"Could not confirm your booking. Try again.";}
+ finally{busy=false;servicesBusy=false;$("saveServices").disabled=false;}
 }
 async function linkBooking(){
  if(linkBusy||!viewer)return;
@@ -237,7 +261,7 @@ function showAccount(next){
  $("password").autocomplete=mode==="signup"?"new-password":"current-password";
  if(!$("accountDialog").open)$("accountDialog").showModal();
 }
-$("details").onclick=openDetails;
+$("details").onclick=()=>{if(draft)void showServices();else openDetails()};
 $("retry").onclick=()=>void load(true);
 $("closeDetails").onclick=()=>close("detailsDialog");
 $("checkIn").onsubmit=e=>{e.preventDefault();void create(e.currentTarget)};
