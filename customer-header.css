@@ -13,14 +13,6 @@
 .bz-home-topbar #bzPushNotice:empty{display:none}
 .bz-find-booking-link{margin-left:8px;vertical-align:middle}
 #findBooking{scroll-margin-top:14px}
-@media(min-width:761px){.bz-home-topbar #bzPushControls{width:min(100%,375px);justify-self:end}}
-@media(max-width:600px){
- .bz-customer-refresh .bz-home-topbar{grid-template-columns:minmax(0,1fr) auto;gap:8px}
- .bz-home-topbar .top-actions{display:contents}
- .bz-home-topbar .top-actions .pill{grid-column:2;grid-row:1;justify-self:end;font-size:.73rem;padding:5px 8px}
- .bz-home-account-actions{grid-column:1/-1;justify-content:flex-start}
- .bz-home-account-actions :is(a,button){flex:1 1 auto;text-align:center;font-size:.88rem}
-}
 @media(max-width:350px){
  .bz-find-booking-link{margin:7px 0 0}
  .bz-home-topbar .brand{gap:7px}
@@ -28,4 +20,22 @@
  .bz-home-topbar #bzPushControls{padding-left:8px}
  .bz-home-alert-label{font-size:.76rem}
  .bz-home-topbar #bzPushButton{font-size:.76rem;padding-inline:8px}
+}
+
+.bz-home-menu{position:relative;min-width:0}
+.bz-home-menu:has(#customerProfileButton[hidden]):has(#headerSignOut[hidden]):has(#bzPushControls[hidden]){display:none}
+.bz-home-topbar .bz-home-menu-toggle{display:none;min-width:44px;min-height:44px;padding:8px;color:#29433a}
+.bz-home-menu-panel{display:flex;align-items:flex-start;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.bz-home-menu-panel #bzPushControls{width:auto;max-width:345px}
+@media(max-width:600px){
+ .bz-customer-refresh .bz-home-topbar{grid-template-columns:minmax(0,1fr) auto;gap:8px;position:relative;z-index:3}
+ .bz-home-topbar .brand p{white-space:normal}
+ .bz-home-topbar .top-actions{gap:5px;flex-wrap:nowrap}
+ .bz-home-topbar .top-actions .pill{font-size:.71rem;padding:5px 7px;min-height:29px}
+ .bz-home-topbar .bz-home-menu-toggle{display:inline-grid;place-items:center}
+ .bz-home-menu-panel{display:none;position:absolute;top:calc(100% + 8px);right:0;z-index:40;box-sizing:border-box;width:min(280px, calc(100vw - 30px));padding:9px;background:#fcfdf9;border:1px solid #cbd4c8;border-radius:14px;box-shadow:0 12px 28px #253c3233}
+ .bz-home-menu-toggle[aria-expanded=true]+.bz-home-menu-panel{display:grid;gap:8px;align-items:stretch}
+ .bz-home-account-actions{display:grid;grid-template-columns:1fr;gap:5px}
+ .bz-home-account-actions :is(a,button){text-align:left;width:100%;justify-content:flex-start}
+ .bz-home-menu-panel #bzPushControls{width:100%;max-width:none}
 }
