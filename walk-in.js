@@ -33,7 +33,7 @@ function ticket(n){return "B"+String(Number(n)).padStart(3,"0")}
 function prepared(){return "W-"+useKey().slice(0,4).toUpperCase()}
 function reveal(id,on){$(id).hidden=!on}
 const canChoose=()=>Boolean(record&&['waiting','called'].includes(record.status)&&bookingDetail&&!bookingDetail.service_ids?.length);
-function paint(){
+function paint(){window.BZPresence?.customer(db,$('presenceSlot'),record&&active.includes(record.status)?record.appointment_id:null,record&&!record.linked?key:null);
  $("badge").classList.toggle("done",Boolean(record&&active.includes(record.status)));
  reveal("details",ready&&!failure&&!record&&!otherBooking);
  reveal("retry",failure);

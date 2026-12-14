@@ -82,7 +82,7 @@
 <div class="actions"><button type="submit" class="button" id="saveStaff">Save barber</button><button type="button" class="button secondary" id="cancelStaff">Cancel</button></div>
 </form><p class="status" id="staffStatus" role="status" aria-live="polite"></p><ul id="staffList" class="grid" aria-label="Barber profiles"></ul>
 </section></main></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="booking-presence.js?v=1"></script>
 <script src="ticket-announcement-engine.js?v=20261214-custom-call"></script>
 <script>
 const db=window.supabase.createClient('https://rbaavcndlqzlykjpvgut.supabase.co','sb_publishable_SeUI225CxxQmNl_rxq0U6g_zv2kg3df');
@@ -130,7 +130,7 @@ async function loadSettings(){
   canManageStaff=['owner','admin'].includes(member.data.role);
   el('servicesPanel').hidden=false;void loadServices();
   el('adminShortcut').hidden=false;el('authToggle').hidden=false;el('openAddChair').hidden=!canManageStaff;
-  if(canManageStaff){el('storefrontPanel').hidden=false;void loadStorefrontEditor();el('brandingPanel').hidden=false;void loadBrandEditor();el('reportsPanel').hidden=false;el('soundPanel').hidden=false;el('staffPanel').hidden=false;el('soundSpeed').value=String(shop.data.call_speed_percent||100);savedCallVoice=shop.data.call_voice==='male'?'male':'female';renderVoiceChoice();renderCallSpeed();loadAnnouncementMessage();await loadStaff();}else{el('loyaltyPanel').hidden=true;}
+  if(canManageStaff){window.BZPresence?.settings(db,shop.data.id,document.querySelector('main'));el('storefrontPanel').hidden=false;void loadStorefrontEditor();el('brandingPanel').hidden=false;void loadBrandEditor();el('reportsPanel').hidden=false;el('soundPanel').hidden=false;el('staffPanel').hidden=false;el('soundSpeed').value=String(shop.data.call_speed_percent||100);savedCallVoice=shop.data.call_voice==='male'?'male':'female';renderVoiceChoice();renderCallSpeed();loadAnnouncementMessage();await loadStaff();}else{el('loyaltyPanel').hidden=true;}
  }catch(e){showGate('Settings could not load. Refresh this page to try again.')}
 }
 let storefrontReady=false,storefrontSaving=false,storefrontGeneration=0;
