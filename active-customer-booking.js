@@ -58,5 +58,5 @@ async function submit(action){
   else await action();
  }finally{busy=false}
 }
-window.BZActiveGuest=Object.freeze({remember,refresh,listen,submit,hasSaved:()=>Boolean(candidate()),current:()=>current,statuses});
+window.BZActiveGuest=Object.freeze({remember,refresh,listen,submit,hasSaved:()=>Boolean(candidate()),current:()=>current,proofFor:id=>{const saved=candidate();return saved?.id===id?saved.proof:null},statuses});
 })();

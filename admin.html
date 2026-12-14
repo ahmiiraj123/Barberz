@@ -110,14 +110,15 @@ async function dashboardRead(user){
  if(user){try{const r=await db.rpc('barberz_dashboard_bootstrap');if(!r.error&&r.data?.shop?.id)return r.data;}catch(e){console.warn('Dashboard bundle unavailable');}}
  return dashboardFallback(user);
 }
-async function loadCloud(){
- if(cloudLoading)return;const requestedRevision=dashboardRevision,requestedAudioRevision=audioPreferencesRevision;cloudLoading=true;
+async function loadCloud(background=false){
+ if(cloudLoading)return;const requestedRevision=dashboardRevision,requestedAudioRevision=audioPreferencesRevision;cloudLoading=true;let deferred=false;
  try{
   const sessionRes=await db.auth.getSession(),user=sessionRes.data.session?.user||null;
   let data=await dashboardRead(user);
   if(user&&!data.staff_role){await db.rpc('claim_first_admin',{target_shop:data.shop.id});data=await dashboardRead(user);}
   const role=data.staff_role,allowed=!!(user&&role);
-  if(allowed&&(syncBusy||bookingsToggleBusy||requestedRevision!==dashboardRevision)){scheduleCloudRefresh();return;}
+  if(background&&adminRefreshBlocked()){deferred=true;scheduleCloudRefresh();return;}
+  if(allowed&&(syncBusy||bookingsToggleBusy||requestedRevision!==dashboardRevision)){deferred=true;scheduleCloudRefresh();return;}
   shopId=data.shop.id;state.shopName=data.shop.name;state.bookingsOpen=data.shop.bookings_open;if(requestedAudioRevision===audioPreferencesRevision)applyDashboardAudioSettings(data.shop);
   authUser=user;isAdmin=allowed;if(allowed&&dashboardMessageShop!==shopId){dashboardMessageShop=shopId;refreshDashboardMessage();}if(!allowed){dashboardMessageShop=null;dashboardCallMessage='';dashboardMessageSerial++;}canManageDashboardStaff=['owner','admin'].includes(role);
   state.chairs=allowed?(data.chairs||[]).map(fromDbChair):[];
@@ -127,7 +128,7 @@ async function loadCloud(){
   state.nextNumber=Math.max(1,...state.bookings.map(b=>b.number+1));
   cloudError='';
  }catch(e){cloudError=e.message||'Unable to load cloud data';console.error(e)}
- finally{cloudLoading=false;render()}
+ finally{cloudLoading=false;if(!deferred&&(!background||!adminRefreshBlocked()))render();if(adminRefreshPending)armAdminRefresh();}
 }
 function timeValue(v){return v?new Date(v).toISOString():null}
 function dashboardSnapshot(){
@@ -332,7 +333,7 @@ return '<div class="pagehead"><div><div class="eyebrow">Workspace / Overview</di
 '<section><div class="section-title"><div><h3>Recently closed tickets</h3><p>Today’s closed tickets. Open History for earlier days.</p></div></div><div class="panel"><div class="queue-list">'+state.bookings.filter(b=>['completed','cancelled','noshow'].includes(b.status)).slice(-5).reverse().map(b=>'<div class="queue-row"><div class="queue-badge">'+b.number+'</div><div class="grow"><strong>'+ticket(b)+' · '+esc(b.name)+'</strong><small>'+esc(b.serviceSummary||(b.services||[]).map(id=>service(id)?.name).filter(Boolean).join(', '))+'</small></div>'+badge(b.status)+'<div class="bb-actions">'+BarberzBills.select(b)+BarberzBills.button(b)+'<button class="btn btn-light btn-small" data-editbooking="'+b.id+'">Edit</button></div></div>').join('')+(state.bookings.some(b=>['completed','cancelled','noshow'].includes(b.status))?'':'<div class="empty">No closed tickets yet.</div>')+'</div></div></section>'}
 function customerView(){const wait=allWaiting();return '<section class="customer-hero"><div class="eyebrow">Welcome to '+esc(window.BarberzBrand?.name(state.shopName)||state.shopName)+'</div><h2>A fresh cut. Without the guesswork.</h2><p>Check live chair availability, see who is being served, and book your place in the queue.</p><button class="btn btn-lime" id="customerBook" '+(!state.bookingsOpen?'disabled':'')+'>'+(state.bookingsOpen?'Book your visit':'Bookings are currently closed')+'</button></section><div class="stats"><div class="stat"><div class="stat-top">Chairs in shop</div><strong>'+state.chairs.length+'</strong><small>'+state.chairs.filter(c=>c.status!=='unavailable').length+' currently available</small></div><div class="stat"><div class="stat-top">People waiting</div><strong>'+wait.length+'</strong><small>Across all barbers</small></div><div class="stat"><div class="stat-top">Being served</div><strong>'+state.chairs.filter(c=>currentFor(c)).length+'</strong><small>Live chair activity</small></div><div class="stat"><div class="stat-top">Booking status</div><strong style="font-size:20px">'+(state.bookingsOpen?'Open':'Closed')+'</strong><small>'+(state.bookingsOpen?'New tickets accepted':'Please check back soon')+'</small></div></div><div class="section-title"><div><h3>Live chairs</h3><p>Each barber has their own queue. Times are estimates.</p></div></div><div class="chair-grid">'+state.chairs.map(c=>{const cur=currentFor(c),next=assignedNext(c),st=currentChairStatus(c);return '<article class="chair"><div class="chair-head"><div><div class="chair-name">Chair '+c.number+'</div><div class="chair-meta">'+esc(c.barber)+'</div></div>'+badge(st)+'</div><div class="client-block"><div class="label">'+(cur?'Now being served':next?'Next ticket':'Chair status')+'</div><div class="num">'+(cur?ticket(cur):next?ticket(next):c.status==='unavailable'?'—':'Ready')+'</div><div class="name">'+(cur?'Customer '+cur.number:(next?'Next customer is waiting':'No active customer'))+'</div><div class="time">'+(cur?'Serving for '+elapsed(cur)+' min':next?'Next estimated in '+mins(estimate(next)):'')+'</div></div><div class="muted" style="font-size:12px">Queue for this barber: '+(waitingFor(c).length+(cur?1:0))+' customer(s)</div></article>'}).join('')+'</div><div class="section-title"><div><h3>Waiting queue</h3><p>Tickets with a specific barber stay in that barber’s queue.</p></div></div><div class="panel"><div class="queue-list">'+wait.map(b=>'<div class="queue-row"><div class="queue-badge">'+b.number+'</div><div class="grow"><strong>'+ticket(b)+' · '+esc(b.name)+'</strong><small>'+(state.chairs.find(c=>c.id===b.chairId)?.barber||'Any available barber')+' · '+esc((b.services||[]).map(id=>service(id)?.name).filter(Boolean).join(', '))+'</small></div><div class="eta">'+mins(estimate(b))+'<br><small>estimated</small></div></div>').join('')+(wait.length?'':'<div class="empty">The queue is clear right now.</div>')+'</div></div><div class="section-title"><div><h3>Find your ticket</h3><p>Enter your ticket number to see its status and estimated wait.</p></div></div><div class="panel"><div class="form-grid"><div class="field"><label>Ticket number</label><input id="lookupTicket" placeholder="e.g. 4"></div><div style="display:flex;align-items:end"><button class="btn btn-dark" id="lookupBtn" style="width:100%">Check ticket</button></div></div><div id="lookupResult"></div></div>'}
 function modal(title,body){$('#modalRoot').innerHTML='<div class="modal-backdrop" id="backdrop"><section class="modal"><div class="modal-head"><h3>'+title+'</h3><button class="xbtn" id="closeModal">✕</button></div>'+body+'</section></div>';$('#closeModal').onclick=closeModal;$('#backdrop').onclick=e=>{if(e.target.id==='backdrop')closeModal()}}
-function closeModal(){$('#modalRoot').innerHTML=''}
+function closeModal(){$('#modalRoot').innerHTML='';if(adminRefreshPending)armAdminRefresh();}
 function openBooking(customer){
  if(!state.bookingsOpen){toast('Bookings are closed right now');return}
  if(!customer&&(!isAdmin||!shopId)){toast('Staff access is required');return}
@@ -486,8 +487,74 @@ async function refreshDashboardAudio(){
 try{if(typeof BroadcastChannel==='function'){dashboardAudioChannel=new BroadcastChannel('barberz-call-audio');dashboardAudioChannel.onmessage=e=>{if(e.data?.shop===shopId)refreshDashboardAudio();};}}catch{}
 window.addEventListener('focus',refreshDashboardAudio);
 window.addEventListener('pageshow',e=>{if(e.persisted)refreshDashboardAudio();});
-function scheduleCloudRefresh(){clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>{if($('#modalRoot').innerHTML)return;if(cloudLoading||syncBusy||bookingsToggleBusy){scheduleCloudRefresh();return}loadCloud()},350)}
-db.channel('barberz-live-admin').on('postgres_changes',{event:'*',schema:'public',table:'chairs'},scheduleCloudRefresh).on('postgres_changes',{event:'*',schema:'public',table:'services'},scheduleCloudRefresh).on('postgres_changes',{event:'*',schema:'public',table:'appointments'},scheduleCloudRefresh).on('postgres_changes',{event:'*',schema:'public',table:'barberz_call_templates'},payload=>{if(payload.new?.shop_id===shopId)refreshDashboardMessage();}).on('postgres_changes',{event:'UPDATE',schema:'public',table:'shops'},payload=>{if(payload.new?.id===shopId&&isAdmin){applyDashboardAudioSettings(payload.new);scheduleCloudRefresh();}}).subscribe();
+// Realtime is a fast hint, not the only way to keep the shop floor current.
+const ADMIN_REFRESH_FAST_MS=5000,ADMIN_REFRESH_HEALTHY_MS=15000;
+let adminRefreshPending=false,adminPollTimer=null,adminRealtimeHealthy=false,adminGestureUntil=0;
+const adminPresses=new Map();
+const adminControls='button,a,input,select,textarea,[role="button"]';
+function adminRefreshBlocked(){
+ return document.hidden||Boolean($('#modalRoot')?.firstElementChild)||syncBusy||bookingsToggleBusy||adminPresses.size>0||Date.now()<adminGestureUntil;
+}
+function armAdminRefresh(){
+ if(!adminRefreshPending||refreshTimer!==null||!authUser||!isAdmin||document.hidden||cloudLoading||syncBusy||bookingsToggleBusy||$('#modalRoot')?.firstElementChild||adminPresses.size)return;
+ refreshTimer=setTimeout(()=>{
+  refreshTimer=null;
+  if(!adminRefreshPending||!authUser||!isAdmin)return;
+  if(cloudLoading||adminRefreshBlocked()){armAdminRefresh();return;}
+  adminRefreshPending=false;
+  void loadCloud(true);
+ },Math.max(260,adminGestureUntil-Date.now()));
+}
+function scheduleCloudRefresh(){
+ adminRefreshPending=true;
+ armAdminRefresh();
+}
+function armAdminPoll(){
+ if(adminPollTimer!==null)clearTimeout(adminPollTimer);
+ adminPollTimer=setTimeout(()=>{
+  adminPollTimer=null;
+  if(authUser&&isAdmin&&!document.hidden)scheduleCloudRefresh();
+  armAdminPoll();
+ },adminRealtimeHealthy?ADMIN_REFRESH_HEALTHY_MS:ADMIN_REFRESH_FAST_MS);
+}
+document.addEventListener('pointerdown',e=>{
+ if(!e.target.closest?.(adminControls))return;
+ const token={};adminPresses.set(e.pointerId,token);
+ // Release a pointer that the browser never reports (for example when switching tabs).
+ setTimeout(()=>{if(adminPresses.get(e.pointerId)===token){adminPresses.delete(e.pointerId);armAdminRefresh()}},4000);
+},true);
+function finishAdminPress(e){
+ if(!adminPresses.delete(e.pointerId))return;
+ adminGestureUntil=Date.now()+260;
+ armAdminRefresh();
+}
+document.addEventListener('pointerup',finishAdminPress,true);
+document.addEventListener('pointercancel',finishAdminPress,true);
+document.addEventListener('keydown',e=>{
+ if((e.key==='Enter'||e.key===' ')&&e.target.closest?.(adminControls))adminGestureUntil=Date.now()+350;
+},true);
+function resumeAdminRefresh(){
+ if(authUser&&isAdmin&&!document.hidden)scheduleCloudRefresh();
+}
+window.addEventListener('focus',resumeAdminRefresh);
+window.addEventListener('online',resumeAdminRefresh);
+window.addEventListener('pageshow',e=>{if(e.persisted)resumeAdminRefresh()});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){adminPresses.clear();return;}
+ resumeAdminRefresh();
+});
+db.channel('barberz-live-admin')
+ .on('postgres_changes',{event:'*',schema:'public',table:'chairs'},scheduleCloudRefresh)
+ .on('postgres_changes',{event:'*',schema:'public',table:'services'},scheduleCloudRefresh)
+ .on('postgres_changes',{event:'*',schema:'public',table:'appointments'},scheduleCloudRefresh)
+ .on('postgres_changes',{event:'*',schema:'public',table:'barberz_call_templates'},payload=>{if(payload.new?.shop_id===shopId)refreshDashboardMessage();})
+ .on('postgres_changes',{event:'UPDATE',schema:'public',table:'shops'},payload=>{if(payload.new?.id===shopId&&isAdmin){applyDashboardAudioSettings(payload.new);scheduleCloudRefresh();}})
+ .subscribe(status=>{
+  adminRealtimeHealthy=status==='SUBSCRIBED';
+  resumeAdminRefresh();
+  armAdminPoll();
+ });
+armAdminPoll();
 (window.BarberzPageLoading?.initial(loadCloud)??loadCloud());
 })();
 
