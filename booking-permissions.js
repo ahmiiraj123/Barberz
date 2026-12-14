@@ -30,5 +30,5 @@ function boot(){
  let dismissed=false;try{dismissed=localStorage.getItem(seen)==="1"}catch{}
  if(!dismissed)void paint().then(s=>{if(s.askPush||s.askGeo)open();});
 }
-if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot,{once:true});else boot();
+if(document.readyState==="complete")boot();else window.addEventListener("load",boot,{once:true});
 })();
