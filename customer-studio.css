@@ -84,3 +84,13 @@ body.bz-studio-home{--studio-paper:#f7f8fc;--studio-ink:#17253c;--studio-muted:#
 @media(prefers-reduced-motion:reduce){.bz-studio-home *{animation:none!important;transition:none!important}}
 
 .bz-studio-home .studio-service:only-child{grid-column:1/-1}
+
+/* Keep the original storefront, but give the chair board its own row. */
+.bz-studio-home .studio-grid{grid-template-columns:minmax(0,1fr)}
+.studio-chair-entry{min-width:0;border:1px solid #dee6f2;border-radius:14px;background:#fff;padding:0 10px 10px}
+.bz-studio-home .studio-chair-entry>.studio-row{border:0;background:none;margin:0;padding-inline:0}
+.studio-chair-current{margin:0 0 6px;font-size:.86rem;font-weight:600;color:#25376b}
+.studio-chair-line{display:flex;flex-wrap:wrap;align-items:center;gap:.38rem .65rem;color:#405272;font-size:.84rem}
+.studio-seat-tickets{display:flex;flex-wrap:wrap;gap:.35rem;margin:0;padding:0;list-style:none}
+.studio-seat-tickets li{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.3rem;padding:.25rem .48rem;border-radius:.45rem;background:#edf3fe;font-variant-numeric:tabular-nums}
+.studio-seat-tickets .shared{background:#e9f4ed;color:#214a37}.studio-seat-tickets .chair-only{color:#1e4380}.studio-seat-tickets small{font-size:.77rem}
