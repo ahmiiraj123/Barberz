@@ -40,6 +40,7 @@ async function subscribe(db,ctx,manual){
 }
 function control(db,ctx,open=false){
  if(!ctx||!uuid.test(ctx.id))return;
+ shownContext={db,ctx};
  const box=document.getElementById("bzPushControls"),button=document.getElementById("bzPushButton"),notice=document.getElementById("bzPushNotice"),dialog=document.getElementById("bzPushDialog"),accept=document.getElementById("bzPushAccept"),detail=document.getElementById("bzPushDetail");
  if(!box||!button||!notice||!dialog||!accept)return;
  const ticket="B"+String(ctx.ticket).padStart(3,"0"),needsInstall=ios&&!installed;
@@ -107,7 +108,18 @@ function control(db,ctx,open=false){
   void subscribe(db,ctx,false).then(ok=>say(ok?"Updates are on for this booking.":"Tap Enable notifications to reconnect this device.")).catch(e=>say(e.message)).finally(()=>{busy=false;sync();prompt()});
  } else if(get(pref)!=="off"&&(needsInstall||!available||Notification.permission!=="denied")) prompt();
 }
-let recent=null,activeKey=null;
+let recent=null,activeKey=null,shownContext=null;
+function info(){return {needsInstall:ios&&!installed,available,permission:available?Notification.permission:"unsupported",enabled:get(pref)==="on"}}
+async function enableDevice(){
+ if(ios&&!installed)throw Error("Add Barberz to your Home Screen, then open it from there.");
+ if(!available)throw Error("This browser does not support booking notifications.");
+ const sub=await device(permissionClient,true);
+ if(!sub)throw Error("Could not start notifications.");
+ put(pref,"on");
+ if(shownContext){await subscribe(shownContext.db,shownContext.ctx,false);control(shownContext.db,shownContext.ctx,false);}
+}
+let permissionClient=null;
+function setPermissionClient(db){permissionClient=db}
 function offer(db,booking,user){
  if(!booking||!uuid.test(booking.appointment_id)||(!booking.push_proof&&!user))return;
  recent={id:booking.appointment_id,proof:booking.push_proof||null,user:user||null,ticket:booking.assigned_ticket,at:Date.now()};
@@ -120,7 +132,7 @@ function restore(db,bookings,user){
  const box=document.getElementById("bzPushControls");
  if(target&&(!target.user||target.user===user)){
   if(activeKey!==target.id){activeKey=target.id;control(db,target,false)}
- }else if(box){activeKey=null;box.hidden=true;document.getElementById("bzPushDialog")?.close();}
+ }else if(box){activeKey=null;shownContext=null;box.hidden=true;document.getElementById("bzPushDialog")?.close();}
 }
 let guestHintDismissed=false;
 function showGuestSetupHint(form,signedIn){
@@ -148,5 +160,5 @@ function showGuestSetupHint(form,signedIn){
   form.querySelector('input[name="name"]')?.focus();
  };
 }
-window.BZBookingPush=Object.freeze({offer,restore,showGuestSetupHint});
+window.BZBookingPush=Object.freeze({offer,restore,showGuestSetupHint,info,enableDevice,setPermissionClient});
 })();

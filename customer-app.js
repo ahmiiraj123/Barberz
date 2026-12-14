@@ -13,6 +13,7 @@ async function customerFetch(input,init={}){
  try{return await fetch(input,{...init,signal:c.signal});}finally{clearTimeout(timer);upstream?.removeEventListener('abort',stop);}
 }
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{global:{fetch:customerFetch}});
+window.BZBookingPush?.setPermissionClient(db);
 window.BarberzBrand?.start(db);
 const isProfilePage=document.body.dataset.bzPage==='profile';
 let shopId=null,cloudLoading=false,cloudReloadRequested=false,cloudError='',authUser=null,customerProfile=null,accountBookings=[],accountError='',loyaltySettings={enabled:false,reward_type:'free_haircut',points_required:10,discount_percent:10};

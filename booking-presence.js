@@ -12,6 +12,23 @@ function classify(c,p){
 }
 const uuid=/^[0-9a-f-]{36}$/i;
 let customerState=null,staffState=null;
+const consentKey="bz-arrival-consent-v1";
+let memoryConsent=false;
+function consent(){try{return localStorage.getItem(consentKey)==="on"||memoryConsent}catch{return memoryConsent}}
+function setConsent(on){memoryConsent=on;try{localStorage.setItem(consentKey,on?"on":"off")}catch{}}
+function start(s){
+ if(!s||s.enabled||!s.config||!navigator.geolocation)return;
+ s.enabled=true;s.message="Checking your location…";showCustomer(s);sample(s);
+ s.timer=setInterval(()=>sample(s),45000);
+}
+function enableLocation(){
+ if(!navigator.geolocation)return Promise.reject(Error("Location is not available on this device."));
+ return new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(()=>{
+  setConsent(true);start(customerState);resolve();
+ },err=>reject(Error(err.code===1?"Location access is off. You can change it in your browser settings.":"Could not read your location. Try again.")),{enableHighAccuracy:false,maximumAge:30000,timeout:10000}));
+}
+function stopLocation(){setConsent(false);if(customerState)stop(customerState,true);}
+window.addEventListener("storage",e=>{if(e.key===consentKey){memoryConsent=e.newValue==="on";if(memoryConsent)start(customerState);else if(customerState)stop(customerState,false);}});
 function showCustomer(s){
  if(!s.host||!s.host.isConnected)return;
  let box=s.host.querySelector("[data-presence-control]");
@@ -20,10 +37,9 @@ function showCustomer(s){
  box.querySelector("button").textContent=s.enabled?"Stop sharing":"Share arrival status";box.querySelector("button").disabled=Boolean(s.clearing);
  box.querySelector("small").textContent=s.message;
  box.querySelector("button").onclick=()=>{
-  if(s.enabled){stop(s,true);return}
+  if(s.enabled){stopLocation();return}
   if(!navigator.geolocation){s.message="Location is not available on this device.";showCustomer(s);return}
-  s.enabled=true;s.message="Checking your location…";showCustomer(s);sample(s);
-  s.timer=setInterval(()=>sample(s),45000);
+  setConsent(true);start(s);
  };
 }
 function stop(s,clear){
@@ -44,7 +60,7 @@ function sample(s){
   }).catch(()=>{if(s.version===version)s.message="Status could not be updated.";}).finally(()=>{s.pending=null;showCustomer(s)});
  }
  navigator.geolocation.getCurrentPosition(p=>publish(classify(s.config,p.coords)),err=>{
-  if(err.code===1){if(finish()){stop(s,true);s.message="Location permission is off. You can still use your booking.";showCustomer(s);}return;}
+  if(err.code===1){if(finish()){setConsent(false);stop(s,true);s.message="Location permission is off. You can still use your booking.";showCustomer(s);}return;}
   publish({status:"unknown",distance:null});
  },{enableHighAccuracy:true,maximumAge:10000,timeout:10000});
 }
@@ -56,7 +72,7 @@ function customer(db,host,id,proof){
  if(customerState?.id===id&&customerState?.proof===proof){customerState.host=host;showCustomer(customerState);return}
  if(customerState){stop(customerState,false);customerState.host?.querySelector("[data-presence-control]")?.remove();}
  const s=customerState={db,host,id,proof:proof||null,config:null,message:"",version:0,enabled:false};
- Promise.resolve(db.rpc("bz_presence_config",{b:id,proof:s.proof})).then(r=>{if(s===customerState&&!r.error){s.config=r.data;showCustomer(s)}}).catch(()=>{});
+ Promise.resolve(db.rpc("bz_presence_config",{b:id,proof:s.proof})).then(r=>{if(s===customerState&&!r.error){s.config=r.data;showCustomer(s);if(consent())start(s)}}).catch(()=>{});
 }
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&customerState)sample(customerState)});
 function paintStaff(s){
@@ -88,5 +104,5 @@ function settings(db,sid,host){
  loc.onclick=()=>{if(!navigator.geolocation){msg.textContent="Location is unavailable. Enter the shop coordinates.";return}loc.disabled=true;navigator.geolocation.getCurrentPosition(({coords})=>{loc.disabled=false;if(coords.accuracy>45){msg.textContent="The reading is too imprecise. Try nearer a window or enter the shop coordinates.";return}lat.value=coords.latitude.toFixed(6);lng.value=coords.longitude.toFixed(6);msg.textContent="Pin captured. Save it only if you’re at the shop."},()=>{loc.disabled=false;msg.textContent="Could not get your location. Enter the coordinates or try again.";},{enableHighAccuracy:true,timeout:12000,maximumAge:0});};
  form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const r=await db.rpc("bz_presence_setup",{sid,latitude:Number(lat.value),longitude:Number(lng.value),radius_m:Number(radius.value),enable_sharing:enabled.checked});if(r.error||r.data!==true)throw Error();msg.textContent=enabled.checked?"Shop pin saved. Arrival sharing is enabled.":"Shop pin saved. Arrival sharing is off.";}catch{msg.textContent="Could not save the shop pin.";}finally{save.disabled=false;}};
 }
-window.BZPresence={customer,staff,settings};
+window.BZPresence={customer,staff,settings,consent,enableLocation,stopLocation};
 })();

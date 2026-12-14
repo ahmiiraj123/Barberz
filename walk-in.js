@@ -4,6 +4,7 @@ const $=id=>document.getElementById(id);
 const root="https://rbaavcndlqzlykjpvgut.supabase.co", anon="sb_publishable_SeUI225CxxQmNl_rxq0U6g_zv2kg3df";
 if(!window.supabase){$("badge").textContent="Connection unavailable";$("description").textContent="Reload this page or ask a member of staff to check you in.";return}
 const db=window.supabase.createClient(root,anon);
+window.BZBookingPush?.setPermissionClient(db);
 const sessionKey="bz-walkin-key-v1", doneKey="bz-walkin-submitted-v1", intentKey="bz-walkin-link-v1";
 const valid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const active=["waiting","called","serving"];
