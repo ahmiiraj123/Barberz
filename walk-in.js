@@ -259,6 +259,7 @@ function showAccount(next){
  $("accountTitle").textContent=mode==="signup"?"Create a Barberz account":"Sign in to link your ticket";
  $("accountSubmit").textContent=mode==="signup"?"Create account":"Sign in and link";
  $("password").autocomplete=mode==="signup"?"new-password":"current-password";
+ if(mode==="signup")$("password").minLength=8;else $("password").removeAttribute("minlength");
  if(!$("accountDialog").open)$("accountDialog").showModal();
 }
 $("details").onclick=()=>{if(draft)void showServices();else openDetails()};
