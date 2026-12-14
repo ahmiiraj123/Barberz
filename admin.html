@@ -61,7 +61,7 @@ nav.nav[aria-label="Admin navigation"] button.active{
 <main id="app"></main><footer class="footer">BARBERZ · CLOUD QUEUE · POWERED BY SUPABASE</footer></div>
 <div id="modalRoot"></div><div id="toastRoot"></div>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script defer src="ticket-announcement-engine.js?v=20261213-joe-booking-number"></script>
+<script defer src="ticket-announcement-engine.js?v=20261213-natural-sentence-1"></script>
 <script>
 window.addEventListener("DOMContentLoaded",()=>{
 
@@ -223,7 +223,8 @@ async function enableDashboardSounds(){
   const silent=ctx.createBufferSource();silent.buffer=ctx.createBuffer(1,128,ctx.sampleRate);
   silent.connect(ctx.destination);silent.onended=()=>silent.disconnect();silent.start();
   setDashboardSoundEnabled(true);
-  window.BarberzAnnouncements?.load(dashboardCallVoice).catch(()=>{});
+  const engine=window.BarberzAnnouncements;
+  if(engine&&!engine.naturalVoice(dashboardCallVoice))engine.load(dashboardCallVoice).catch(()=>{});
   toast('Sounds enabled for this tab.');
  }catch(e){setDashboardSoundEnabled(false);toast('Sound could not be enabled. Check browser sound settings and try again.')}
  finally{dashboardSoundEnabling=false;render()}
@@ -234,24 +235,34 @@ function playDashboardBuffer(ctx,buffer){
  source.onended=()=>{if(dashboardAudioSource===source)dashboardAudioSource=null;source.disconnect()};
  try{source.start();dashboardAudioSource=source}catch(e){source.disconnect();throw e}
 }
-async function callDashboardNext(chairId,expectedTicketId){
- const c=state.chairs.find(x=>x.id===chairId),b=dashboardOffer(c);
+function callDashboardNext(chairId,expectedTicketId){
+ const c=state.chairs.find(x=>x.id===chairId),b=dashboardOffer(c),engine=window.BarberzAnnouncements;
  if(!b||b.id!==expectedTicketId)return toast('The queue changed. Check the ticket and try again.');
  if(!dashboardSoundEnabled)return toast('Tap Enable sounds before calling this ticket.');
  const serial=++dashboardAudioSequence,label=ticket(b)+' · Chair '+c.number;
- try{
-  const ctx=await getDashboardAudioContext();
+ engine?.stopNatural();
+ if(dashboardAudioSource){const prior=dashboardAudioSource;dashboardAudioSource=null;try{prior.stop();prior.disconnect()}catch(e){}}
+ const next=()=>{const chair=state.chairs.find(x=>x.id===chairId),row=dashboardOffer(chair);return row?.id===expectedTicketId?{chair,row}:null};
+ function announced(){
   if(serial!==dashboardAudioSequence)return;
-  const chair=state.chairs.find(x=>x.id===chairId),next=dashboardOffer(chair);
-  if(!next||next.id!==expectedTicketId)return toast('The queue changed. Check the ticket and try again.');
-  const audio=await window.BarberzAnnouncements.buffer(ctx,next.number,chair.number,dashboardCallVoice,dashboardCallSpeed);
-  if(serial!==dashboardAudioSequence)return;
-  const currentChair=state.chairs.find(x=>x.id===chairId),currentTicket=dashboardOffer(currentChair);
-  if(!currentTicket||currentTicket.id!==expectedTicketId)return toast('The queue changed. Check the ticket and try again.');
-  playDashboardBuffer(ctx,audio);
-  if(currentTicket.status!=='called'){reserveNext(currentChair,currentTicket);save()}
+  const current=next();
+  if(!current){engine?.stopNatural();return toast('The queue changed. Check the ticket and try again.');}
+  if(current.row.status!=='called'){reserveNext(current.chair,current.row);save()}
   toast('Playing call for '+label);
- }catch(e){if(serial!==dashboardAudioSequence)return;setDashboardSoundEnabled(false);render();toast(label+' · Sound blocked. Tap Enable sounds and try again.')}
+ }
+ async function fallback(){
+  try{
+   const ctx=await getDashboardAudioContext();
+   if(serial!==dashboardAudioSequence)return;
+   const current=next();if(!current)return toast('The queue changed. Check the ticket and try again.');
+   const audio=await engine.buffer(ctx,current.row.number,current.chair.number,dashboardCallVoice,dashboardCallSpeed);
+   if(serial!==dashboardAudioSequence)return;
+   if(!next())return toast('The queue changed. Check the ticket and try again.');
+   playDashboardBuffer(ctx,audio);
+   announced();
+  }catch(e){if(serial!==dashboardAudioSequence)return;setDashboardSoundEnabled(false);render();toast(label+' · Sound blocked. Tap Enable sounds and try again.')}
+ }
+ if(!engine?.playNatural(b.number,c.number,dashboardCallVoice,dashboardCallSpeed,announced,fallback))fallback();
 }
 function allWaiting(){return state.bookings.filter(b=>b.status==='waiting').sort((a,b)=>a.number-b.number)}
 function waitingFor(c){return state.bookings.filter(b=>b.chairId===c.id&&b.status==='waiting').sort((a,b)=>a.number-b.number)}

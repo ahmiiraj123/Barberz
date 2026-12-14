@@ -78,5 +78,59 @@ async function buffer(ctx,ticket,chair,voice,percent){
  return output;
 }
 function source(ctx,buffer){const node=ctx.createBufferSource();node.buffer=buffer;return node}
-window.BarberzAnnouncements=Object.freeze({load,buffer,source});
+// One native utterance, so numbers and the rest of the sentence share natural timing.
+const digits=['zero','one','two','three','four','five','six','seven','eight','nine'];
+const small=[...digits,'ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'];
+const tens=['','','twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
+function words(n){
+ if(n<20)return small[n];
+ if(n<100)return tens[Math.floor(n/10)]+(n%10?' '+small[n%10]:'');
+ if(n<1000)return small[Math.floor(n/100)]+' hundred'+(n%100?' and '+words(n%100):'');
+ return String(n).split('').map(x=>digits[Number(x)]).join(' ');
+}
+function callText(ticket,chair){
+ const t=String(ticket).padStart(3,'0'),c=Number(chair);
+ if(!/^\d+$/.test(t)||!Number.isSafeInteger(c)||c<1)throw Error('Invalid announcement number');
+ return 'Bee '+t.split('').map(x=>digits[Number(x)]).join(' ')+', please come to chair '+words(c)+'. We are ready to serve you.';
+}
+const known={
+ female:/\b(female|samantha|karen|moira|tessa|veena|victoria|serena|kate|fiona|susan|zira|jenny|aria|michelle|sonia|libby|maisie|natasha|eva|allison|joelle|ava|emma|susan|catherine)\b/i,
+ male:/\b(male|daniel|oliver|alex|fred|lee|gordon|aaron|rishi|tom|arthur|eddy|jamie|ryan|guy|davis|mark|david|george|william|gareth|brian|lee|andrew|brian)\b/i
+};
+function naturalVoice(voice){
+ try{
+  const synth=window.speechSynthesis, pattern=known[voiceKey(voice)];
+  if(!synth||typeof window.SpeechSynthesisUtterance!=='function')return null;
+  const rank=v=>(/natural|premium|enhanced|neural/i.test(v.name)?4:0)+(/^en[-_]GB$/i.test(v.lang)?2:0)-(/compact|espeak|festival|mbrola|flite/i.test(v.name)?8:0);
+  return synth.getVoices().filter(v=>v.localService===true&&/^en(?:[-_]|$)/i.test(v.lang)&&pattern.test(v.name||'')&&!/espeak|festival|mbrola|flite/i.test(v.name)).sort((a,b)=>rank(b)-rank(a))[0]||null;
+ }catch{return null;}
+}
+let speaking=null;
+function stopNatural(){
+ if(!speaking)return;
+ const current=speaking;speaking=null;clearTimeout(current.timer);
+ try{window.speechSynthesis.cancel()}catch{}
+}
+function playNatural(ticket,chair,voice,percent,onStart,onFallback){
+ const selected=naturalVoice(voice);
+ if(!selected)return false;
+ let utterance;
+ try{
+  utterance=new window.SpeechSynthesisUtterance(callText(ticket,chair));
+  utterance.lang=selected.lang;utterance.voice=selected;utterance.rate=rateOf(percent);utterance.pitch=1;utterance.volume=1;
+ }catch{return false;}
+ stopNatural();
+ const live={utterance,started:false,timer:null};
+ const finish=()=>{if(speaking!==live)return false;speaking=null;clearTimeout(live.timer);return true;};
+ const fail=()=>{if(!finish()||live.started)return;try{window.speechSynthesis.cancel()}catch{}onFallback?.();};
+ utterance.onstart=()=>{if(speaking!==live)return;live.started=true;clearTimeout(live.timer);onStart?.();};
+ utterance.onend=()=>{if(live.started)finish();else fail();};
+ utterance.onerror=fail;
+ speaking=live;
+ live.timer=setTimeout(fail,1500);
+ try{window.speechSynthesis.speak(utterance);return true;}catch{finish();return false;}
+}
+// Some devices populate their voice list asynchronously on the first call.
+try{window.speechSynthesis?.getVoices();}catch{}
+window.BarberzAnnouncements=Object.freeze({load,buffer,source,naturalVoice,playNatural,stopNatural});
 })();
