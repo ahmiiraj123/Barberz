@@ -42,16 +42,39 @@ function control(db,ctx,open=false){
  if(!ctx||!uuid.test(ctx.id))return;
  const box=document.getElementById("bzPushControls"),button=document.getElementById("bzPushButton"),notice=document.getElementById("bzPushNotice"),dialog=document.getElementById("bzPushDialog"),accept=document.getElementById("bzPushAccept"),detail=document.getElementById("bzPushDetail");
  if(!box||!button||!notice||!dialog||!accept)return;
- const ticket="B"+String(ctx.ticket).padStart(3,"0");let busy=false;
- const iosHelp="On iPhone or iPad, use Share → Add to Home Screen and open Barberz from there. For guest bookings, do this before you book.";
+ const ticket="B"+String(ctx.ticket).padStart(3,"0"),needsInstall=ios&&!installed;
+ const clip=document.getElementById("bzPushInstallClip"),title=document.getElementById("bzPushTitle"),intro=document.getElementById("bzPushIntro");
+ const close=dialog.querySelector('form[method="dialog"] button');
+ let busy=false,showingGuide=false;
+ function showDialog(guide){
+  if(!dialog.showModal)return;
+  showingGuide=guide;
+  if(title)title.textContent=guide?"Add Barberz to Home Screen":"Get booking updates";
+  if(intro)intro.textContent=guide?"Open Barberz from its Home Screen icon. Guest bookings may not carry over to the installed app.":"Get live updates about your booking, including when it is your turn.";
+  if(close)close.textContent=guide?"Done":"Not now";
+  detail.textContent=guide?"In your browser, tap Share, choose Add to Home Screen, then tap Add.":"";
+  if(clip){
+   clip.hidden=!guide;
+   if(guide){
+    if(!clip.getAttribute("src"))clip.src="iphone-setup-guide-v2.mp4";
+    clip.currentTime=0;
+   }else clip.pause();
+  }
+  sync();
+  if(!dialog.open)dialog.showModal();
+  if(guide&&clip)void clip.play().catch(()=>{});
+ }
+ dialog.onclose=()=>{if(clip)clip.pause();showingGuide=false;sync();};
+ const iosHelp="Tap Enable notifications to see how to set up booking alerts on iPhone or iPad.";
  const say=value=>{notice.textContent=value;if(dialog.open)detail.textContent=value};
  function sync(){
-  button.textContent=(ctx.on?"Turn off updates for ":"Enable updates for ")+ticket;
-  button.disabled=accept.disabled=busy||!available||(ios&&!installed);
-  accept.hidden=!available||(ios&&!installed);
+  button.textContent=needsInstall?"Enable notifications":(ctx.on?"Turn off updates for ":"Enable updates for ")+ticket;
+  button.disabled=accept.disabled=busy||(!needsInstall&&!available);
+  accept.hidden=showingGuide||(!needsInstall&&!available);
  }
  async function toggle(){
-  if(busy)return;
+  if(needsInstall){showDialog(true);return}
+  if(busy||!available)return;
   busy=true;sync();
   try{
    if(ctx.on){
@@ -73,11 +96,11 @@ function control(db,ctx,open=false){
  else if(Notification.permission==="denied"){ctx.on=false;say("Notifications are blocked in your browser settings.");}
  else say(ctx.on?"Updates are on for this booking.":"");
  sync();
- const prompt=()=>{if(open&&!ctx.on&&dialog.showModal&&!dialog.open&&(available||(ios&&!installed))){detail.textContent=notice.textContent;dialog.showModal()}};
+ const prompt=()=>{if(open&&!ctx.on&&!dialog.open&&(available||needsInstall))showDialog(false)};
  if(open&&available&&!(ios&&!installed)&&Notification.permission==="granted"&&get(pref)==="on"){
   busy=true;sync();
   void subscribe(db,ctx,false).then(ok=>say(ok?"Updates are on for this booking.":"Tap Enable notifications to reconnect this device.")).catch(e=>say(e.message)).finally(()=>{busy=false;sync();prompt()});
- } else if(get(pref)!=="off"&&(!available||Notification.permission!=="denied")) prompt();
+ } else if(get(pref)!=="off"&&(needsInstall||!available||Notification.permission!=="denied")) prompt();
 }
 let recent=null,activeKey=null;
 function offer(db,booking,user){
