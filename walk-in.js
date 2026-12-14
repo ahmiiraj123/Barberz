@@ -7,6 +7,7 @@ const db=window.supabase.createClient(root,anon);
 const sessionKey="bz-walkin-key-v1", doneKey="bz-walkin-submitted-v1", intentKey="bz-walkin-link-v1";
 const valid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const active=["waiting","called","serving"];
+const reminderKey="bz-owned-active-reminder-v1";
 let bookingDetail=null,shopId=null,servicesBusy=false,serviceRevision=0,pushAfterServices=false;
 let key=null,record=null,viewer=null,otherBooking=null,mode="login",ready=false,failure=false,busy=false,linkBusy=false,revision=0,offered="";
 function get(k){try{return localStorage.getItem(k)}catch{return null}}
@@ -17,15 +18,23 @@ function useKey(){
  else if(!key){key=crypto.randomUUID();set(sessionKey,key)}
  return key;
 }
+function renewKey(previous){
+ const shared=get(sessionKey);
+ if(valid.test(shared||"")&&shared!==previous){key=shared;return key}
+ key=crypto.randomUUID();
+ set(sessionKey,key);
+ if(get(doneKey)===previous)set(doneKey,null);
+ if(get(intentKey)===previous)set(intentKey,null);
+ return key;
+}
 function close(id){if($(id).open)$(id).close()}
 function ticket(n){return "B"+String(Number(n)).padStart(3,"0")}
 function prepared(){return "W-"+useKey().slice(0,4).toUpperCase()}
 function reveal(id,on){$(id).hidden=!on}
 const canChoose=()=>Boolean(record&&['waiting','called'].includes(record.status)&&bookingDetail&&!bookingDetail.service_ids?.length);
 function paint(){
- const expected=get(doneKey)===key;
  $("badge").classList.toggle("done",Boolean(record&&active.includes(record.status)));
- reveal("details",ready&&!failure&&!record&&!otherBooking&&!expected);
+ reveal("details",ready&&!failure&&!record&&!otherBooking);
  reveal("retry",failure);
  reveal("chooseServices",!failure&&canChoose());
  reveal("serviceSummary",Boolean(bookingDetail?.service_ids?.length));
@@ -37,7 +46,7 @@ function paint(){
  reveal("loyalty",reward);reveal("accountActions",reward&&!record?.linked);
  if(ready&&!failure){
   $("ticketLabel").textContent=record||otherBooking?"Your booking number":"Check-in reference";
-  $("number").textContent=record?ticket(record.ticket_number):otherBooking?ticket(otherBooking.ticket_number):expected?"—":prepared();
+  $("number").textContent=record?ticket(record.ticket_number):otherBooking?ticket(otherBooking.ticket_number):prepared();
  }else if(!record){$("badge").textContent=failure?"Could not check your ticket":"Checking your ticket…";}
  if(otherBooking){
   $("badge").textContent="Already booked";
@@ -47,21 +56,20 @@ function paint(){
   $("badge").textContent=labels[record.status]||"Checked in";
   $("description").textContent=record.status==="called"&&record.chair_number?"Please come to Chair "+record.chair_number+".":active.includes(record.status)?"Keep this number handy. Choose your services below if you haven’t already.":"This ticket is no longer in the queue.";
  }else if(ready&&!failure){
-  $("badge").textContent=expected?"Sign in to reopen":"Not in queue yet";
-  $("description").textContent=expected?"A check-in was already submitted here. Sign in to the account you used, or open Barberz to find your ticket.":"Add your name and phone to join. Your final booking number is issued after check-in.";
-  if(expected){reveal("loyalty",true);reveal("accountActions",true);reveal("activeLink",true);}
+  $("badge").textContent="Not in queue yet";
+  $("description").textContent="Add your name and phone to join. Your final booking number is issued after check-in.";
  }
- if(reward||expected){
+ if(reward){
   $("loyaltyTitle").textContent=record?.linked?"Booking linked to your account":"Earn a point for this visit";
   $("rewardCopy").textContent=record?.linked?"Your loyalty point is awarded once the visit is complete.":"Sign in or create an account to link your ticket. A completed visit earns one point.";
   $("signIn").textContent=viewer?"Link my booking":"Sign in";
   $("makeAccount").hidden=Boolean(viewer);
  }
 }
-function openDetails(){if(ready&&!failure&&!record&&!otherBooking&&get(doneKey)!==key&&!$("detailsDialog").open)$("detailsDialog").showModal()}
+function openDetails(){if(ready&&!failure&&!record&&!otherBooking&&!$("detailsDialog").open)$("detailsDialog").showModal()}
 function refreshHomePointers(mark){
  if(!record)return;
- if(record.linked){if(active.includes(record.status))set("bz-owned-active-reminder-v1",record.appointment_id);}
+ if(record.linked){if(active.includes(record.status))set(reminderKey,record.appointment_id);}
  else if(mark&&active.includes(record.status))window.BZActiveGuest?.remember({appointment_id:record.appointment_id,assigned_ticket:record.ticket_number,push_proof:key});
 }
 function notify(fresh){
@@ -90,12 +98,12 @@ async function findOther(){
  }
  const guest=await window.BZActiveGuest?.refresh(db,true);
  if(guest)return guest;
- const saved=get("bz-owned-active-reminder-v1");
+ const saved=get(reminderKey);
  if(!viewer&&valid.test(saved||"")){
   const r=await db.from("public_queue").select("id").eq("shop_id",await shop()).eq("id",saved).in("status",active).limit(1);
   if(r.error)throw r.error;
   if(r.data?.length)return {signIn:true};
-  if(get("bz-owned-active-reminder-v1")===saved)set("bz-owned-active-reminder-v1",null);
+  if(get(reminderKey)===saved)set(reminderKey,null);
  }
  return null;
 }
@@ -165,13 +173,17 @@ async function load(initial=false){
   if(existing){close("detailsDialog");goToActive();return}
   const detail=found&&active.includes(found.status)?await getDetail(found,requestKey):null;
   if(run!==revision)return;
+  // A submitted flag is not a booking. Rotate a stale reference only after
+  // successful server checks for both the QR ticket and other saved bookings.
+  const stale=!found&&get(doneKey)===requestKey;
+  if(stale)renewKey(requestKey);
   record=found;bookingDetail=detail;otherBooking=null;
   ready=true;failure=false;
   if(record){set(doneKey,key);refreshHomePointers(!record.linked);notify(false);}
   else{offered="";notify(false);}
   paint();
   if(record&&viewer&&!record.linked&&get(intentKey)===key)await linkBooking();
-  else if(initial)openDetails();
+  else if(initial||stale)openDetails();
  }catch(e){
   if(run!==revision)return;
   failure=true;ready=true;
@@ -181,7 +193,7 @@ async function load(initial=false){
 }
 async function create(form){
  if(busy)return;
- busy=true;$("joinQueue").disabled=true;$("formError").textContent="";
+ busy=true;$("joinQueue").disabled=true;$("formError").textContent="";reveal("findExisting",false);
  try{
   const n=$("name").value.trim(),p=$("phone").value.trim();
   if(!n||p.replace(/\D/g,"").length<7){$("formError").textContent="Enter your name and a valid mobile number.";return;}
@@ -191,8 +203,8 @@ async function create(form){
    const current=useKey();
    const r=await db.rpc("bz_create_walkin_checkin",{p_checkin_key:current,p_name:n,p_phone:p});
    if(r.error){
-    if(r.error.code==="PBA01"){if(await findOther()){close("detailsDialog");goToActive();return}$("formError").textContent="You already have an active booking. Open Barberz to find it.";reveal("activeLink",true);return}
-    if(r.error.code==="42501"){$("formError").textContent="This ticket already exists. Sign in with the account used.";reveal("activeLink",true);return}
+    if(r.error.code==="PBA01"){if(await findOther()){close("detailsDialog");goToActive();return}$("formError").textContent="An active booking already uses this account or mobile number. Open your existing booking instead.";reveal("findExisting",true);return}
+    if(r.error.code==="42501"){$("formError").textContent="This ticket already exists. Sign in or find it using your booking number.";reveal("findExisting",true);return}
     $("formError").textContent=r.error.message||"Could not join the queue. Try again.";return;
    }
    if(!r.data?.appointment_id)throw Error("No ticket returned");
@@ -229,7 +241,7 @@ $("details").onclick=openDetails;
 $("retry").onclick=()=>void load(true);
 $("closeDetails").onclick=()=>close("detailsDialog");
 $("checkIn").onsubmit=e=>{e.preventDefault();void create(e.currentTarget)};
-$("newVisit").onclick=()=>{if(!record||active.includes(record.status))return;key=crypto.randomUUID();set(sessionKey,key);set(doneKey,null);set(intentKey,null);record=null;bookingDetail=null;otherBooking=null;offered="";void load(true);};
+$("newVisit").onclick=()=>{if(!record||active.includes(record.status))return;renewKey(useKey());record=null;bookingDetail=null;otherBooking=null;offered="";void load(true);};
 $("signIn").onclick=()=>showAccount("login");
 $("makeAccount").onclick=()=>showAccount("signup");
 $("closeAccount").onclick=()=>close("accountDialog");
