@@ -69,7 +69,14 @@ window.addEventListener("DOMContentLoaded",()=>{
 const KEY='barberz-cloud-v2';
 const SUPABASE_URL='https://rbaavcndlqzlykjpvgut.supabase.co';
 const SUPABASE_KEY='sb_publishable_SeUI225CxxQmNl_rxq0U6g_zv2kg3df';
-const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+function authDeadline(p,ms=11000){let timer;return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('The request timed out. Check your connection and try again.')),ms);})]).finally(()=>clearTimeout(timer));}
+async function adminFetch(input,init={}){
+ const controller=new AbortController(),upstream=init.signal||input?.signal,stop=()=>controller.abort();
+ if(upstream?.aborted)stop();else upstream?.addEventListener('abort',stop,{once:true});
+ const timer=setTimeout(stop,8500);
+ try{return await fetch(input,{...init,signal:controller.signal});}finally{clearTimeout(timer);upstream?.removeEventListener('abort',stop);}
+}
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{global:{fetch:adminFetch}});
 window.BarberzBrand?.start(db);
 let shopId=null,authUser=null,isAdmin=false,cloudLoading=false,cloudError='',refreshTimer=null,syncBusy=false,syncPending=false,savedDashboard=null,dashboardRevision=0,bookingsToggleBusy=false;
 const seed={shopName:'Barberz Studio',bookingsOpen:true,nextNumber:7,chairs:[
@@ -84,7 +91,7 @@ const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=
 const money=n=>'£'+Number(n||0).toFixed(2).replace(/\.00$/,'');
 const mins=n=>Math.max(0,Math.round(n))+' min';
 function save(){dashboardRevision++;render();if(authUser&&isAdmin)void syncAdminState();}
-function adminLoginView(){return '<div class="pagehead"><div><div class="eyebrow">Secure access</div><h2>Admin sign in</h2><p class="sub">Sign in to manage chairs, appointments, services and shop settings.</p></div></div><div class="panel" style="max-width:560px"><form id="authForm"><div class="field"><label>Email address</label><input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></div><div class="field"><label>Password</label><input name="password" type="password" minlength="8" required autocomplete="current-password" placeholder="At least 8 characters"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-dark" type="submit" value="login">Sign in</button><button class="btn btn-light" type="submit" value="signup">Create first admin account</button></div></form><div class="notice">The first verified account can claim shop-owner access. If email confirmation is enabled, verify your email then sign in. Keep this admin account private.</div><p id="authMessage" class="muted"></p>'+(cloudError?'<div class="notice">Cloud connection issue: '+esc(cloudError)+'</div>':'')+'</div>'}
+function adminLoginView(){return '<div class="pagehead"><div><div class="eyebrow">Secure access</div><h2>Admin sign in</h2><p class="sub">Sign in to manage chairs, appointments, services and shop settings.</p></div></div><div class="panel" style="max-width:560px"><form id="authForm"><div class="field"><label>Email address</label><input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></div><div class="field"><label>Password</label><input name="password" type="password" minlength="8" required autocomplete="current-password" placeholder="At least 8 characters"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-dark" type="submit" value="login">Sign in</button><button class="btn btn-light" type="submit" value="signup">Create first admin account</button></div></form><div class="notice">The first verified account can claim shop-owner access. If email confirmation is enabled, verify your email then sign in. Keep this admin account private.</div><p id="authMessage" class="muted" role="status"></p>'+(cloudError?'<div class="notice">Cloud connection issue: '+esc(cloudError)+'</div>':'')+'</div>'}
 let canManageDashboardStaff=false;
 function fromDbChair(c){return {id:c.id,staffId:c.staff_id||null,storedBarberName:c.barber_name||'',number:c.chair_number,barber:c.barber_name||'Unassigned',status:c.status||'idle'}}
 function fromDbService(s){return {id:s.id,name:s.name,minutes:s.duration_minutes,price:s.price_pence/100}}
@@ -110,10 +117,12 @@ async function dashboardRead(user){
  if(user){try{const r=await db.rpc('barberz_dashboard_bootstrap');if(!r.error&&r.data?.shop?.id)return r.data;}catch(e){console.warn('Dashboard bundle unavailable');}}
  return dashboardFallback(user);
 }
-async function loadCloud(background=false){
+async function loadCloud(background=false,knownUser=undefined){
  if(cloudLoading)return;const requestedRevision=dashboardRevision,requestedAudioRevision=audioPreferencesRevision;cloudLoading=true;let deferred=false;
  try{
-  const sessionRes=await db.auth.getSession(),user=sessionRes.data.session?.user||null;
+  const sessionRes=knownUser===undefined?await authDeadline(db.auth.getSession()):null;
+  if(sessionRes?.error)throw sessionRes.error;
+  const user=knownUser===undefined?sessionRes.data.session?.user||null:knownUser;
   let data=await dashboardRead(user);
   if(user&&!data.staff_role){await db.rpc('claim_first_admin',{target_shop:data.shop.id});data=await dashboardRead(user);}
   const role=data.staff_role,allowed=!!(user&&role);
@@ -190,12 +199,27 @@ async function toggleBookingAvailability(){
   if(syncPending&&authUser&&isAdmin){syncPending=false;void syncAdminState();}else scheduleCloudRefresh();
  }
 }
-async function authenticate(form,submitter){const fd=new FormData(form),email=String(fd.get('email')).trim(),password=String(fd.get('password')),mode=submitter?.value==='signup'?'signup':'login',msg=$('#authMessage');if(msg)msg.textContent='Working…';
- const result=mode==='signup'?await db.auth.signUp({email,password}):await db.auth.signInWithPassword({email,password});
- if(result.error){if(msg)msg.textContent=result.error.message;return}
- if(mode==='signup'&&!result.data.session){if(msg)msg.textContent='Account created. Verify your email, then return here and sign in.';return}
- authUser=result.data.user||result.data.session?.user||null;
- if(authUser){await db.rpc('claim_first_admin',{target_shop:shopId});const membership=await db.from('shop_members').select('role').eq('shop_id',shopId).eq('user_id',authUser.id).maybeSingle();isAdmin=!!membership.data;if(!isAdmin){await db.auth.signOut();authUser=null;if(msg)msg.textContent='This account is not an authorised shop administrator.';render();return}await loadCloud();toast(mode==='signup'?'Admin account created':'Signed in')}
+let adminSignInBusy=false;
+function adminSignInMessage(message){const msg=$('#authMessage');if(msg)msg.textContent=message;}
+async function authenticate(form,submitter){
+ if(adminSignInBusy)return;
+ const fd=new FormData(form),email=String(fd.get('email')).trim(),password=String(fd.get('password')),mode=submitter?.value==='signup'?'signup':'login';
+ adminSignInBusy=true;form.querySelectorAll('button[type="submit"]').forEach(b=>b.disabled=true);adminSignInMessage('Working…');
+ try{
+  const result=await authDeadline(mode==='signup'?db.auth.signUp({email,password}):db.auth.signInWithPassword({email,password}));
+  if(result.error)throw result.error;
+  const user=result.data.session?.user;
+  if(!user){adminSignInMessage(mode==='signup'?'Account created. Verify your email, then return here and sign in.':'Sign-in did not return a session. Please try again.');return;}
+  adminSignInMessage('Checking admin access…');
+  const until=Date.now()+12000;
+  while(cloudLoading&&Date.now()<until)await new Promise(resolve=>setTimeout(resolve,60));
+  if(cloudLoading){adminSignInMessage('The dashboard is taking too long to load. Refresh this tab and try again.');return;}
+  await loadCloud(false,user);
+  if(cloudError){adminSignInMessage('Signed in, but the dashboard did not load. Refresh this tab to retry.');return;}
+  if(!isAdmin){adminSignInMessage('This account is not an authorised shop administrator.');return;}
+  toast('Signed in');
+ }catch(e){adminSignInMessage(e?.name==='AbortError'||/abort|failed to fetch|networkerror/i.test(e?.message||'')?'Could not connect. Check your connection and try again.':e?.message||'Sign-in failed. Please try again.');}
+ finally{adminSignInBusy=false;$('#authForm')?.querySelectorAll('button[type="submit"]').forEach(b=>b.disabled=false);}
 }
 function toast(s){$('#toastRoot').innerHTML='<div class="toast">'+esc(s)+'</div>';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toastRoot').innerHTML='',2800)}
 function service(id){return state.services.find(s=>s.id===id)}
