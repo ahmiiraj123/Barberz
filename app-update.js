@@ -3,7 +3,7 @@
 const button=document.querySelector("[data-bz-update]"), status=document.querySelector("[data-bz-update-status]");
 if(!button||typeof fetch!=="function")return;
 const base=new URL(".",document.currentScript.src);
-const watch=["index.html","profile.html","walk-in.html","booking-push-sw.js","booking-bills.css?v=20261214-bill-preview","booking-bills.js?v=20261214-bill-preview","barberz-branding.css?v=20261214","barberz-branding.js?v=20261214-icon","page-loading.css?v=1","page-loading.js?v=1","barberz.webmanifest","booking-push.js?v=compact-alerts","active-customer-booking.js?v=verified-edit-1","customer-refresh.css?v=1","customer-header.css?v=2","customer-storefront.css?v=3","customer-studio.css?v=1","customer-app.js?v=qr-active-visit-1","booking-push.js?v=install-from-enable","active-customer-booking.js?v=1","profile-refresh.css?v=1","customer-app.js?v=profile-refresh-1","walk-in.css?v=1","walk-in.js?v=2","app-update.js","app-update.css"];
+const watch=["index.html","profile.html","walk-in.html","booking-push-sw.js","booking-bills.css?v=20261214-bill-preview","booking-bills.js?v=20261214-bill-preview","barberz-branding.css?v=20261214","barberz-branding.js?v=20261214-icon","page-loading.css?v=1","page-loading.js?v=1","barberz.webmanifest","booking-push.js?v=compact-alerts","active-customer-booking.js?v=verified-edit-1","customer-refresh.css?v=1","customer-header.css?v=2","customer-storefront.css?v=3","customer-studio.css?v=1","customer-app.js?v=qr-active-visit-1","booking-push.js?v=install-from-enable","active-customer-booking.js?v=1","profile-refresh.css?v=1","customer-app.js?v=profile-refresh-1","walk-in.css?v=1","walk-in.js?v=3","app-update.js?v=manual-refresh-2","app-update.css?v=manual-refresh-2"];
 const storeKey="bz-deployed-validators-v1";
 const interval=180000,focusGap=60000;
 let lastCheck=0,running=false,wanted=false,applying=false,changed=new Set();
@@ -32,25 +32,44 @@ async function check(){
    }catch{}
   });
   store();
-  if(changed.size&&!wanted){wanted=true;button.hidden=false;status.textContent="A Barberz app update is available.";}
+  if(changed.size&&!wanted){wanted=true;button.setAttribute("data-update-available","");status.textContent="A Barberz app update is available.";}
  }finally{running=false}
 }
+const customerPages=["index.html","profile.html","walk-in.html"];
+async function primeCustomerRelease(){
+ const assets=new Set();
+ await batches(customerPages,async file=>{
+  const page=new URL(file,base);
+  const r=await timed(page,{cache:"reload"},7500);
+  if(!r.ok||r.redirected||!r.headers.get("content-type")?.includes("text/html"))throw Error("Page update failed");
+  const inert=document.createElement("template");inert.innerHTML=await r.text();
+  for(const el of inert.content.querySelectorAll('script[src],link[rel="stylesheet"][href],link[rel="manifest"][href]')){
+   const u=new URL(el.getAttribute("src")||el.getAttribute("href"),page);
+   if(u.origin===base.origin&&u.pathname.startsWith(base.pathname)&&/\.(?:js|css|webmanifest)$/i.test(u.pathname)){
+    u.hash="";assets.add(u.href);
+   }
+  }
+ });
+ await batches([...assets],async url=>{
+  const r=await timed(url,{cache:"reload"},7500);
+  if(!r.ok)throw Error("App file update failed");
+  await r.arrayBuffer();
+ });
+}
 button.addEventListener("click",async()=>{
- if(applying||!wanted)return;
- if(navigator.onLine===false){status.textContent="Connect to the internet to update Barberz.";return}
+ if(applying)return;
+ if(navigator.onLine===false){button.textContent="Retry update";status.textContent="Connect to the internet to update Barberz.";return}
  applying=true;button.disabled=true;button.textContent="Updating…";status.textContent="Loading the latest Barberz update.";
  try{
-  // Reload changed local assets at their original URLs before navigating.
-  await batches([...changed].filter(f=>/\.(js|css|webmanifest)(\?|$)/.test(f)),async file=>{
-   const r=await timed(new URL(file,base),{cache:"reload"},7000);
-   if(!r.ok)throw Error("Asset update failed");
-   await r.arrayBuffer();
-  });
+  await primeCustomerRelease();
   try{sessionStorage.removeItem(storeKey)}catch{}
   const url=new URL(location.href);
   url.searchParams.set("_bz_update",Date.now().toString(36));
   location.replace(url.href);
- }catch{applying=false;button.disabled=false;button.textContent="Update app";status.textContent="Could not load the update. Try again.";}
+ }catch{
+  applying=false;button.disabled=false;button.textContent="Retry update";
+  status.textContent="Could not load the update. Try again.";
+ }
 });
 function recheck(){if(Date.now()-lastCheck>focusGap)void check();}
 document.addEventListener("visibilitychange",recheck);

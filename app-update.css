@@ -5,3 +5,5 @@
 .bz-update-status{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .bz-update-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:.4rem}
 @media(max-width:420px){.bz-update-app{padding-inline:.55rem}.bz-update-actions .env{font-size:.7rem}}
+
+.bz-update-app[data-update-available]{background:#245640;color:white;border-color:#245640}
