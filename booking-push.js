@@ -107,6 +107,31 @@ function control(db,ctx,open=false){
   if(guide&&clip&&ios)void clip.play().catch(()=>{});
  }
  dialog.onclose=()=>{if(clip)clip.pause();showingGuide=false;sync();};
+ const queueButton=document.getElementById("bzQueueAlertButton")||Object.assign(document.createElement("button"),{id:"bzQueueAlertButton",type:"button"});
+ if(!queueButton.isConnected){queueButton.className=button.className;queueButton.hidden=true;button.insertAdjacentElement("afterend",queueButton);}
+ let queueOn=null,queueBusy=false;
+ function renderQueue(){
+  if(shownContext?.ctx!==ctx)return;
+  queueButton.hidden=needsInstall||!available||!ctx.on||ctx.status&&ctx.status!=="waiting"||queueOn===null;
+  queueButton.disabled=busy||queueBusy;
+  queueButton.textContent=queueOn?"Turn off wait alerts":"Get wait alerts";
+  queueButton.setAttribute("aria-pressed",String(queueOn===true));
+  queueButton.title="Optional: get a push for a longer wait or when your turn is close.";
+ }
+ async function queuePreference(enabled){
+  if(shownContext?.ctx!==ctx||!ctx.on||needsInstall||!available||ctx.status&&ctx.status!=="waiting"||queueBusy)return;
+  queueBusy=true;renderQueue();
+  try{
+   const sub=await device(db,false);
+   if(!sub)return;
+   const r=await db.rpc("bz_booking_queue_alerts",{p_booking_id:ctx.id,p_proof:ctx.proof||null,p_endpoint:sub.endpoint,p_enabled:enabled});
+   if(r.error||typeof r.data!=="boolean"){if(enabled!==null)throw Error("Could not change wait alerts. Make sure your booking is still waiting.");return;}
+   queueOn=r.data;
+   if(enabled!==null&&shownContext?.ctx===ctx)say(queueOn?"Wait alerts are on for this booking.":"Wait alerts are off for this booking.");
+  }catch(e){if(enabled!==null&&shownContext?.ctx===ctx)say(e.message);}
+  finally{queueBusy=false;renderQueue()}
+ }
+ queueButton.onclick=()=>void queuePreference(!queueOn);
  const iosHelp="Tap Enable notifications to see how to set up booking alerts on iPhone or iPad.";
  const say=value=>{notice.textContent=value;if(dialog.open)detail.textContent=value};
  function sync(){
@@ -118,6 +143,7 @@ function control(db,ctx,open=false){
   }else button.textContent=label;
   button.disabled=accept.disabled=busy||(!needsInstall&&!available);
   accept.hidden=showingGuide||(!needsInstall&&!available);
+  renderQueue();
  }
  async function toggle(){
   if(needsInstall){showDialog(true);return}
@@ -132,9 +158,9 @@ function control(db,ctx,open=false){
      const r=await db.rpc("bz_push_unwatch",{p_booking_id:ctx.id,p_proof:ctx.proof||null,p_endpoint:sub.endpoint});
      if(r.error||r.data!==true)throw Error("Could not turn off updates.");
     }
-    ctx.on=false;remember(ctx);put(pref,"off");say("Updates are off for this booking and won’t start automatically for future bookings.");
+    ctx.on=false;queueOn=null;remember(ctx);put(pref,"off");say("Updates are off for this booking and won’t start automatically for future bookings.");
    }else{
-    await subscribe(db,ctx,true);put(pref,"on");if(ctx.user){if(!await registerAccount(db,ctx.user,null,true))throw Error("Booking updates are on, but account-wide alerts could not be set up. Try enabling alerts from your booking.");}if(dialog.open)dialog.close();say("Updates are on for this booking and future bookings made on this device.");
+    await subscribe(db,ctx,true);put(pref,"on");if(ctx.user){if(!await registerAccount(db,ctx.user,null,true))throw Error("Booking updates are on, but account-wide alerts could not be set up. Try enabling alerts from your booking.");}if(dialog.open)dialog.close();say("Updates are on for this booking and future bookings made on this device.");void queuePreference(null);
    }
   }catch(e){say(e.message||"Could not change notifications.");}
   finally{busy=false;sync()}
@@ -144,10 +170,11 @@ function control(db,ctx,open=false){
  else if(Notification.permission==="denied"){ctx.on=false;say("Notifications are blocked in your browser settings.");}
  else say(ctx.on?"Updates are on for this booking.":"");
  sync();
+ void queuePreference(null);
  const prompt=()=>{if(open&&!ctx.on&&!dialog.open&&(available&&!needsInstall))showDialog(false)};
  if(open&&available&&!(!installed)&&Notification.permission==="granted"&&get(pref)==="on"){
   busy=true;sync();
-  void subscribe(db,ctx,false).then(ok=>say(ok?"Updates are on for this booking.":"Tap Enable notifications to reconnect this device.")).catch(e=>say(e.message)).finally(()=>{busy=false;sync();prompt()});
+  void subscribe(db,ctx,false).then(ok=>say(ok?"Updates are on for this booking.":"Tap Enable notifications to reconnect this device.")).catch(e=>say(e.message)).finally(()=>{busy=false;sync();prompt();void queuePreference(null);});
  } else if(get(pref)!=="off"&&(needsInstall||!available||Notification.permission!=="denied")) prompt();
 }
 let recent=null,activeKey=null,shownContext=null;
@@ -178,7 +205,10 @@ function restore(db,bookings,user){
  const target=recent&&(recent.user===user||!recent.user)?recent:saved||rows().find(b=>!b.user||b.user===user);
  const box=document.getElementById("bzPushControls");
  if(target&&(!target.user||target.user===user)){
+  if(active?.id===target.id)target.status=active.status;
   if(activeKey!==target.id){activeKey=target.id;control(db,target,false)}
+  else if(active?.id===target.id&&shownContext?.ctx.id===target.id&&shownContext.ctx.status!==active.status){shownContext.ctx.status=active.status;control(db,shownContext.ctx,false)}
+  else if(active?.id===target.id&&active.status!=="waiting"){const queueButton=document.getElementById("bzQueueAlertButton");if(queueButton)queueButton.hidden=true;}
  }else if(box){activeKey=null;shownContext=null;box.hidden=true;document.getElementById("bzPushDialog")?.close();}
 }
 let guestHintDismissed=false;
