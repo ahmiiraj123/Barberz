@@ -244,9 +244,9 @@ async function addNextChair(){
   if(r.error)throw r.error;
   const saved=r.data?.[0];if(!saved||!Number.isInteger(saved.chair_number))throw Error('Chair save not confirmed');
   if(!chairs.some(x=>x.chair_number===saved.chair_number))chairs.push(saved);
-  chairs.sort((a,b)=>a.chair_number-b.chair_number);renderChairs();setStatus('Chair '+saved.chair_number+' added without a barber.');
+  chairs.sort((a,b)=>a.chair_number-b.chair_number);setStatus('Chair '+saved.chair_number+' added without a barber.');
  }catch(e){setStatus('Could not confirm the new chair. Refresh Settings before trying again.',true)}
- finally{saving=false;el('openAddChair').disabled=false}
+ finally{saving=false;el('openAddChair').disabled=false;renderChairs()}
 }
 async function loadSettings(){
  try{
