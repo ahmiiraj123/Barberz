@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-bz-loading="boot">
+<html lang="en" class="barberz-settings-page" data-bz-loading="boot">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,6 +13,8 @@
 #storefrontPanel .sf-fields{display:grid;gap:12px;max-width:42rem}#storefrontPanel .sf-fields input[type=text],#storefrontPanel textarea{width:100%;box-sizing:border-box;padding:10px 11px;border:1px solid var(--line,#d8ded0);border-radius:9px;background:#fff;color:#22251e;font:inherit;font-size:16px}#storefrontPanel .sf-fields label{display:block;font-weight:700}#storefrontPanel textarea{resize:vertical;min-height:82px}#storefrontPanel .sf-help{display:block;margin:3px 0 0;font-size:.85rem}#storefrontPanel .sf-toggles{padding:11px 12px;border:1px solid var(--line,#d8ded0);border-radius:10px;margin:0}#storefrontPanel .sf-toggles label{min-height:44px;display:flex;align-items:center;gap:8px}#storefrontPanel input[type=checkbox]{width:18px;height:18px;margin:0;flex:none}#storefrontPanel .sf-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#storefrontPanel .sf-actions .button{min-height:44px}#storefrontStatus:empty{display:none}
 </style>
 <style id="barberz-settings-layout">
+@media(prefers-reduced-motion:no-preference){html.barberz-settings-page{scroll-behavior:smooth}}
+.settings-links a[aria-current="location"]{background:#dcebd9;color:#153c29;box-shadow:inset 3px 0 #41744d;font-weight:800}
 :root{--bg:#f2f4ee;--ink:#172019;--muted:#536257;--line:#dfe7de}
 .page{max-width:1260px;padding:clamp(14px,3vw,36px)}
 .settings-intro{display:flex;position:relative;align-items:center;justify-content:space-between;gap:16px;background:#172d23;color:#fff;border-radius:21px;padding:clamp(22px,4vw,42px);margin:0 0 22px;overflow:hidden}
@@ -473,6 +475,23 @@ el('settingsServiceForm').addEventListener('submit',e=>{e.preventDefault();void 
  const nav=document.getElementById('settingsIndex'),main=document.querySelector('.settings-layout main'),gate=document.getElementById('gate');
  if(!nav||!main||!gate)return;
  const groups=[...nav.querySelectorAll('a')].map(link=>[link,link.getAttribute('href').slice(1)]);
+ let frame=0;
+ function markCurrent(){
+  frame=0;
+  const options=groups.flatMap(([link,id])=>link.hidden?[]:[[link,document.getElementById(id)]])
+    .filter(([,panel])=>panel&&panel.getClientRects().length);
+  let active=options[0]?.[0];
+  for(const [link,panel] of options)if(panel.getBoundingClientRect().top<=100)active=link;
+  if(window.scrollY>0&&Math.ceil(window.scrollY+window.innerHeight)>=document.documentElement.scrollHeight)
+    active=options.at(-1)?.[0]||active;
+  for(const [link] of groups){
+   if(link===active)link.setAttribute('aria-current','location');
+   else link.removeAttribute('aria-current');
+  }
+ }
+ function queueCurrent(){if(!frame)frame=requestAnimationFrame(markCurrent)}
+ window.addEventListener('scroll',queueCurrent,{passive:true});
+ window.addEventListener('resize',queueCurrent,{passive:true});
  const watch=new MutationObserver(sync);
  watch.observe(main,{childList:true});
  watch.observe(gate,{attributes:true,attributeFilter:['hidden']});
@@ -482,11 +501,12 @@ el('settingsServiceForm').addEventListener('submit',e=>{e.preventDefault();void 
   let visible=false;
   for(const [link,id] of groups){
    const panel=document.getElementById(id);
-   if(panel)watch.observe(panel,{attributes:true,attributeFilter:['hidden']});
+   if(panel){watch.observe(panel,{attributes:true,attributeFilter:['hidden']});if(!panel.hasAttribute('tabindex'))panel.setAttribute('tabindex','-1');}
    link.hidden=!gate.hidden||!panel||panel.hidden;
    if(!link.hidden)visible=true;
   }
   nav.hidden=!visible;
+  queueCurrent();
  }
  sync();
 })();
