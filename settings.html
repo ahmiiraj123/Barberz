@@ -37,7 +37,19 @@
 .bz-shift-controls .button{margin-top:0!important}.bz-shift-state{font-size:13px}.bz-shift-date-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
 .bz-shift-date-row button{margin-left:auto}
 @media(max-width:560px){.bz-shift-row{grid-template-columns:repeat(2,minmax(0,1fr))}.bz-shift-row>label:first-child{grid-column:1/-1}#barberShiftDialog{padding:13px}}
-</style></head>
+</style><style>
+#membershipsPanel .mp-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#membershipsPanel .mp-full{grid-column:1/-1}
+#membershipsPanel .mp-fields label{display:grid;gap:4px;font-weight:650}
+#membershipsPanel :is(input,select,textarea){width:100%;min-width:0;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;font:inherit;font-size:16px}
+#membershipsPanel .mp-check{display:flex;align-items:center;gap:8px;padding:7px 0}
+#membershipsPanel .mp-check input{width:20px;height:20px;min-height:0}
+#membershipsPanel .mp-benefits{white-space:pre-wrap;overflow-wrap:anywhere;margin:9px 0}
+#membershipsPanel .mp-list{list-style:none;display:grid;gap:10px;padding:0}
+#membershipsPanel .mp-list>li{border:1px solid var(--line);border-radius:12px;padding:14px;overflow-wrap:anywhere}
+@media(max-width:520px){#membershipsPanel .mp-fields{grid-template-columns:1fr}}
+</style>
+</head>
 <body><div id="bz-page-loading" aria-hidden="true"><i></i><i></i><i></i></div><header class="barberz-staff-header"><div class="barberz-staff-brand"><div class="barberz-staff-logo" aria-hidden="true">B.</div><div><div class="barberz-staff-name">barberz<span>.</span></div><div class="barberz-staff-caption">Private shop management</div></div></div><div class="barberz-staff-actions"><a class="barberz-staff-action barberz-staff-admin" id="adminShortcut" href="admin.html?ui=staff-shortcuts-1" hidden>Admin</a><button type="button" class="barberz-staff-action" id="authToggle" hidden>Sign out</button></div></header>
 
 <div class="page">
@@ -51,6 +63,7 @@
 <a href="#storefrontPanel" hidden>Customer storefront</a>
 <a href="#brandingPanel" hidden>Branding</a>
 <a href="#soundPanel" hidden>Call announcements</a>
+<a href="#membershipsPanel" hidden>Memberships</a>
 <a href="#loyaltyPanel" hidden>Users &amp; loyalty</a>
 <a href="#reportsPanel" hidden>History &amp; reports</a></div></nav>
 <main>
@@ -151,6 +164,24 @@
 <button type="button" class="button secondary" data-message-field="{chair}">Chair number</button>
 </div><div class="actions"><button type="submit" class="button" id="saveAnnouncementMessage" disabled>Save message</button><button type="button" class="button secondary" id="resetAnnouncementMessage" disabled>Use default wording</button></div>
 <p class="status" id="announcementMessageStatus" role="status" aria-live="polite"></p></form></section>
+<section class="panel" id="membershipsPanel" hidden aria-labelledby="membershipsHeading">
+<div class="row"><div><h2 id="membershipsHeading">Memberships</h2><p class="muted">Create and manage plan prices, billing periods and benefits. Plans are staff-only and do not enrol customers or take payments.</p></div><button class="button" type="button" id="mpAdd" disabled>Add plan</button></div>
+<form id="mpForm" hidden>
+<h3 id="mpFormTitle" tabindex="-1">Add membership plan</h3>
+<fieldset id="mpFields" style="border:0;padding:0;margin:0;min-width:0">
+<div class="mp-fields">
+<label class="mp-full">Plan name<input name="planName" maxlength="80" required></label>
+<label>Price (£)<input name="price" required type="text" inputmode="decimal" maxlength="8" placeholder="0.00"></label>
+<label>Billing period<select name="period"><option value="weekly">Weekly</option><option value="monthly" selected>Monthly</option><option value="yearly">Yearly</option></select></label>
+<label class="mp-full">Benefits / description<textarea name="benefits" rows="4" maxlength="1500"></textarea></label>
+</div>
+<label class="mp-check"><input type="checkbox" name="active"> Active plan</label>
+<div class="actions"><button type="submit" class="button">Save plan</button><button type="button" class="button secondary" id="mpCancel">Cancel</button></div>
+</fieldset>
+</form>
+<p id="mpStatus" class="status" role="status"></p><button type="button" class="button secondary" id="mpRetry" hidden>Retry loading plans</button>
+<ul class="mp-list" id="mpList" aria-label="Membership plans"></ul>
+</section>
 <section class="panel" id="loyaltyPanel" hidden aria-labelledby="loyaltyHeading"><div class="row"><div><h2 id="loyaltyHeading">Users &amp; Loyalty</h2><p class="muted">View customer accounts and manage loyalty rewards.</p></div><a href="users.html?ui=customer-delete-2" class="button secondary">Open Users &amp; Loyalty</a></div></section>
 <section class="panel" id="reportsPanel" hidden aria-labelledby="reportsHeading"><h2 id="reportsHeading">History &amp; reports</h2><p class="muted">Past bookings, completed visits and barber performance.</p><div class="actions"><a href="history.html?ui=shop-reports" class="button secondary">Customer history</a><a href="cash-up.html" id="cashupLink" class="button secondary" hidden>Daily cash-up</a><a href="stats.html?ui=shop-reports" class="button secondary">Sales today &amp; statistics</a></div></section>
 </main></div></div>
@@ -162,7 +193,7 @@ window.BarberzBrand?.start(db);
 const el=id=>document.getElementById(id);
 let shopId=null,chairs=[],saving=false,staffProfiles=[],canManageStaff=false,staffEditing=null,staffSaving=false,canDeleteChairs=false,deleteTarget=null;
 function setStatus(text,error=false){const elStatus=el('status');elStatus.textContent=text;elStatus.classList.toggle('error',error)}
-function showGate(text){el('gate').hidden=false;el('gateText').textContent=text;el('signIn').hidden=false;el('chairsPanel').hidden=true;el('loyaltyPanel').hidden=true;el('servicesPanel').hidden=true;el('reportsPanel').hidden=true;el('storefrontPanel').hidden=true}
+function showGate(text){el('gate').hidden=false;el('gateText').textContent=text;el('signIn').hidden=false;el('chairsPanel').hidden=true;el('loyaltyPanel').hidden=true;el('servicesPanel').hidden=true;el('reportsPanel').hidden=true;el('storefrontPanel').hidden=true;el('membershipsPanel').hidden=true}
 function renderChairs(){
  const list=el('chairList');
  list.replaceChildren();
@@ -288,7 +319,7 @@ async function loadSettings(){
   const result=await db.from('chairs').select('id,chair_number,barber_name,status,staff_id').eq('shop_id',shop.data.id).order('chair_number');
   if(result.error)throw Error('chairs unavailable');
   chairs=result.data||[];shopId=shop.data.id;canDeleteChairs=member.data.role==='owner';el('cashupLink').hidden=!canDeleteChairs;
-  canManageStaff=['owner','admin'].includes(member.data.role);
+  canManageStaff=['owner','admin'].includes(member.data.role);el('membershipsPanel').hidden=!canManageStaff;
   renderChairs();el('gate').hidden=true;el('chairsPanel').hidden=false;el('loyaltyPanel').hidden=false;
   el('servicesPanel').hidden=false;void loadServices();
   el('adminShortcut').hidden=false;el('authToggle').hidden=false;el('openAddChair').hidden=!canManageStaff;
@@ -796,4 +827,116 @@ el('datedBarberShift').onsubmit=e=>{
  window.addEventListener('hashchange',()=>{selected=location.hash.slice(1);sync()});
  sync();
 })();
-</script></body></html>
+</script><script>
+(() => {
+ const byId = id => document.getElementById(id);
+ const panel = byId('membershipsPanel'), form = byId('mpForm'), fields = byId('mpFields');
+ const list = byId('mpList'), add = byId('mpAdd'), retry = byId('mpRetry'), status = byId('mpStatus');
+ const money = new Intl.NumberFormat('en-GB', { style:'currency',currency:'GBP' });
+ const periodLabels = {weekly:'week',monthly:'month',yearly:'year'};
+ const editFields = 'id,name,price_pence,billing_period,benefits,is_active';
+ let plans = [], editing = null, busy = false, ready = false, generation = 0;
+ const notice = (message = '') => { status.textContent = message; };
+ const node = (tag, text, className) => {
+  const item = document.createElement(tag);
+  item.textContent = text;
+  if (className) item.className = className;
+  return item;
+ };
+ const allowed = () => !panel.hidden && canManageStaff && shopId;
+ function render() {
+  add.disabled = busy || !ready;
+  fields.disabled = busy;
+  const rows = [...plans].sort((a,b) => Number(b.is_active)-Number(a.is_active) || a.name.localeCompare(b.name));
+  list.replaceChildren(...rows.map(plan => {
+   const li = node('li',''), row = node('div','','row'), info = node('div','');
+   info.append(node('strong',plan.name),node('div',money.format(plan.price_pence/100)+' / '+periodLabels[plan.billing_period]+' · '+(plan.is_active?'Active':'Inactive'),'muted'));
+   const edit = node('button','Edit','button secondary');
+   edit.type = 'button'; edit.disabled = busy;
+   edit.setAttribute('aria-label','Edit '+plan.name);
+   edit.onclick = () => open(plan);
+   row.append(info,edit); li.append(row);
+   if (plan.benefits) li.append(node('p',plan.benefits,'mp-benefits'));
+   return li;
+  }));
+  if (ready && !rows.length) list.append(node('li','No membership plans yet. Add a plan to get started.','muted'));
+ }
+ async function load() {
+  if (!allowed()) return;
+  const mark = ++generation, shop = shopId;
+  busy = true; ready = false; retry.hidden = true; notice('Loading plans…'); render();
+  try {
+   const {data,error} = await db.from('barberz_membership_plans').select(editFields).eq('shop_id',shop).order('name');
+   if (mark !== generation || !allowed() || shop !== shopId) return;
+   if (error) throw error;
+   plans = data || []; ready = true; notice();
+  } catch {
+   if (mark !== generation) return;
+   retry.hidden = false; notice('Membership plans could not be loaded.');
+  } finally {
+   if (mark === generation) { busy = false; render(); }
+  }
+ }
+ function open(plan) {
+  if (!allowed() || busy || !ready) return;
+  editing = plan?.id || null;
+  form.reset();
+  const f = form.elements;
+  if (plan) {
+   f.planName.value = plan.name;
+   f.price.value = (plan.price_pence/100).toFixed(2);
+   f.period.value = plan.billing_period;
+   f.benefits.value = plan.benefits;
+   f.active.checked = plan.is_active;
+  }
+  byId('mpFormTitle').textContent = editing ? 'Edit membership plan' : 'Add membership plan';
+  notice();
+  form.hidden = false;
+  f.planName.focus();
+ }
+ add.onclick = () => open(null);
+ retry.onclick = load;
+ byId('mpCancel').onclick = () => { form.hidden = true; editing = null; notice(); add.focus(); };
+ form.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!allowed() || !ready || busy) return;
+  const f = form.elements, name = f.planName.value.trim(), raw = f.price.value.trim();
+  if (!name) { notice('Enter a plan name.'); f.planName.focus(); return; }
+  if (!/^\d{1,5}(?:\.\d{1,2})?$/.test(raw)) {
+   notice('Enter a price from £0 to £99,999.99, with up to two decimal places.');
+   f.price.focus(); return;
+  }
+  const [whole, fraction=''] = raw.split('.');
+  const values = {name,price_pence:Number(whole)*100+Number(fraction.padEnd(2,'0')),billing_period:f.period.value,benefits:f.benefits.value.trim(),is_active:f.active.checked};
+  const mark = ++generation, shop = shopId, id = editing;
+  busy = true; notice('Saving plan…'); render();
+  try {
+   const table = db.from('barberz_membership_plans');
+   const request = id ? table.update(values).eq('shop_id',shop).eq('id',id) : table.insert({...values,shop_id:shop});
+   const {data,error} = await request.select(editFields).single();
+   if (mark !== generation || !allowed() || shop !== shopId) return;
+   if (error || !data) throw error || new Error('Unconfirmed save');
+   plans = [...plans.filter(plan => plan.id !== data.id),data];
+   editing = null; form.hidden = true;
+   notice('Membership plan saved.');
+  } catch (error) {
+   if (mark !== generation) return;
+   notice(error?.code === '23505'?'A plan with that name already exists.':'The plan could not be saved. Nothing was confirmed; please retry.');
+  } finally {
+   if (mark === generation) {
+    busy = false; render();
+    if (form.hidden) add.focus();
+   }
+  }
+ });
+ new MutationObserver(() => {
+  if (allowed()) { if (!busy && !ready) void load(); }
+  else {
+   generation++; ready = false; busy = false; plans = []; editing = null;
+   form.hidden = true; retry.hidden = true; notice(); render();
+  }
+ }).observe(panel,{attributes:true,attributeFilter:['hidden']});
+ if (allowed()) void load();
+})();
+</script>
+</body></html>
