@@ -5,9 +5,14 @@ function classify(c,p){
  const dLat=toRad(p.latitude-c.lat),dLng=toRad(p.longitude-c.lng);
  const a=Math.sin(dLat/2)**2+Math.cos(toRad(c.lat))*Math.cos(toRad(p.latitude))*Math.sin(dLng/2)**2;
  const d=2*earth*Math.asin(Math.sqrt(Math.min(1,Math.max(0,a)))),error=p.accuracy;
- if(!Number.isFinite(error)||error<0||error>75)return {status:"unknown",distance:null};
+ if(!Number.isFinite(d)||!Number.isFinite(c.radius)||!Number.isFinite(error)||error<0||error>5000)return {status:"unknown",distance:null};
  if(d+error<=c.radius)return {status:"inside",distance:null};
- if(d-error>c.radius)return {status:"outside",distance:Math.round(d/100)*100};
+ // For a coarse reading, only show an estimate when its entire uncertainty
+ // is outside the shop and its uncertainty is small relative to the distance.
+ if(d-error>c.radius&&d>=2*error){
+  const step=error<=75?100:error<=250?500:error<=1000?1000:5000;
+  return {status:"outside",distance:Math.round(d/step)*step};
+ }
  return {status:"unknown",distance:null};
 }
 const uuid=/^[0-9a-f-]{36}$/i;
@@ -42,12 +47,22 @@ async function sample(s){
   s.pending=Promise.resolve(s.db.rpc("bz_presence_send_v2",{b:s.id,proof:s.proof,reported,approx_metres:distance}))
    .catch(()=>{}).finally(()=>{s.pending=null});
  }
+ function denied(){s.locating=false;documentGrant=false;if(current())stop(s,true);}
+ function fallback(){
+  if(!current()){s.locating=false;return;}
+  try{
+   navigator.geolocation.getCurrentPosition(p=>publish(classify(s.config,p.coords)),err=>{
+    if(err.code===1){denied();return;}
+    publish({status:"unknown",distance:null});
+   },{enableHighAccuracy:false,maximumAge:5000,timeout:4000});
+  }catch{publish({status:"unknown",distance:null});}
+ }
  try{
   navigator.geolocation.getCurrentPosition(p=>publish(classify(s.config,p.coords)),err=>{
-   if(err.code===1){s.locating=false;documentGrant=false;if(current())stop(s,true);return}
-   publish({status:"unknown",distance:null});
-  },{enableHighAccuracy:true,maximumAge:5000,timeout:9500});
- }catch{s.locating=false}
+   if(err.code===1){denied();return;}
+   fallback();
+  },{enableHighAccuracy:true,maximumAge:5000,timeout:7000});
+ }catch{fallback();}
 }
 function start(s){
  if(!s||s.enabled||!s.config||!navigator.geolocation||!consent()||document.hidden)return;
@@ -102,8 +117,8 @@ try{navigator.permissions?.query({name:"geolocation"}).then(p=>{
 function paintStaff(s){
  for(const cell of document.querySelectorAll("[data-bz-presence]")){
   const r=s.rows.get(cell.dataset.bzPresence),fresh=r&&Date.now()-Date.parse(r.checked_at)<60000;
-  cell.textContent=fresh&&r.status==="inside"?"Within shop radius":fresh&&r.status==="outside"?"Outside shop radius"+(r.approx_metres==null?"":r.approx_metres===0?" · <100 m":r.approx_metres<1000?" · ~"+r.approx_metres+" m":" · ~"+(r.approx_metres/1000).toFixed(1)+" km"):"Not verified";
-  cell.title=fresh?"Customer device reported this status.":"No recent location shared.";
+  cell.textContent=fresh&&r.status==="inside"?"Within shop radius":fresh&&r.status==="outside"?"Outside shop radius"+(r.approx_metres==null?"":r.approx_metres===0?" · <100 m":r.approx_metres<1000?" · ~"+r.approx_metres+" m":" · ~"+(r.approx_metres/1000).toFixed(1)+" km"):fresh?"Not verified · No reliable reading":"Not verified";
+  cell.title=fresh&&r.status==="unknown"?"The device could not reliably place the customer inside or outside the shop radius.":fresh?"Customer device reported this status.":"No recent location shared.";
  }
 }
 function staff(db,sid){
