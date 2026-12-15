@@ -7,3 +7,5 @@
 @media(max-width:420px){.bz-update-app{padding-inline:.55rem}.bz-update-actions .env{font-size:.7rem}}
 
 .bz-update-app[data-update-available]{background:#245640;color:white;border-color:#245640}
+
+.bz-update-app:not([data-update-available]){display:none!important}
