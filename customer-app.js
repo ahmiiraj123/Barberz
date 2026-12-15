@@ -212,6 +212,7 @@ async function loadProfilePage(sessionEpoch){
  if(error)throw error;
  if(sessionEpoch===authEpoch)syncAccount(data.session?.user||null);
  const user=authUser?.id,epoch=authEpoch;
+ if(guestBooking?.hasSaved()&&window.BZPresence?.consent())void guestBooking.refresh(db).then(()=>render()).catch(()=>{});
  if(!user)return;
  if(!shopId){
   const shop=await db.from('shops').select('id,name,bookings_open').eq('slug','barberz').single();
@@ -219,8 +220,12 @@ async function loadProfilePage(sessionEpoch){
   shopId=shop.data.id;state.shopName=shop.data.name;state.bookingsOpen=shop.data.bookings_open;
  }
  if(epoch!==authEpoch)return;
- const [profile,barbers]=await Promise.all([fetchCustomerProfile(user),fetchBarberChoices()]);
+ const [profile,barbers,active]=await Promise.all([
+  fetchCustomerProfile(user),fetchBarberChoices(),
+  db.from('appointments').select('id,ticket_number,status').eq('customer_user_id',user).eq('shop_id',shopId).in('status',ACTIVE_BOOKING_STATUSES).limit(1)
+ ]);
  if(epoch!==authEpoch)return;
+ if(!active.error)accountBookings=active.data||[];
  profileBarbers=barbers;
  customerProfile=profile;accountError='';profileReady=true;
  if(!historyLoaded&&!historyError)void loadBookingHistory(historyTarget);
