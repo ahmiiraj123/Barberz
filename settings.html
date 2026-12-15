@@ -13,8 +13,9 @@
 #storefrontPanel .sf-fields{display:grid;gap:12px;max-width:42rem}#storefrontPanel .sf-fields input[type=text],#storefrontPanel textarea{width:100%;box-sizing:border-box;padding:10px 11px;border:1px solid var(--line,#d8ded0);border-radius:9px;background:#fff;color:#22251e;font:inherit;font-size:16px}#storefrontPanel .sf-fields label{display:block;font-weight:700}#storefrontPanel textarea{resize:vertical;min-height:82px}#storefrontPanel .sf-help{display:block;margin:3px 0 0;font-size:.85rem}#storefrontPanel .sf-toggles{padding:11px 12px;border:1px solid var(--line,#d8ded0);border-radius:10px;margin:0}#storefrontPanel .sf-toggles label{min-height:44px;display:flex;align-items:center;gap:8px}#storefrontPanel input[type=checkbox]{width:18px;height:18px;margin:0;flex:none}#storefrontPanel .sf-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#storefrontPanel .sf-actions .button{min-height:44px}#storefrontStatus:empty{display:none}
 </style>
 <style id="barberz-settings-layout">
-#chairDeleteDialog{width:min(calc(100% - 32px),420px);padding:22px;border:1px solid var(--line);border-radius:17px;color:var(--ink);background:#fff}
-#chairDeleteDialog::backdrop{background:#13281db5}.settings-layout .button.chair-delete{background:#fff3f1;color:#8f2720;border:1px solid #e6bcba}.settings-layout #chairList .chair-delete{margin-top:10px}
+#chairEditDialog .field{margin:12px 0}#chairEditDialog select{min-width:0;padding:10px 12px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink)}
+#chairEditDialog,#chairDeleteDialog{width:min(calc(100% - 32px),420px);padding:22px;border:1px solid var(--line);border-radius:17px;color:var(--ink);background:#fff}
+#chairEditDialog::backdrop,#chairDeleteDialog::backdrop{background:#13281db5}.settings-layout .button.chair-delete{background:#fff3f1;color:#8f2720;border:1px solid #e6bcba}.settings-layout #chairList .chair-delete{margin-top:10px}
 .settings-layout [data-settings-inactive]{display:none!important}
 .settings-links a[aria-current="location"]{background:#dcebd9;color:#153c29;box-shadow:inset 3px 0 #41744d;font-weight:800}
 :root{--bg:#f2f4ee;--ink:#172019;--muted:#536257;--line:#dfe7de}
@@ -49,6 +50,13 @@
 <div class="row"><div><h2 id="chairsHeading">Chairs</h2><p class="muted">New chairs take the next number. Assign a barber later from Edit chair.</p></div><button type="button" id="openAddChair" class="button" hidden>Add chair</button></div>
 <p class="status" id="status" role="status" aria-live="polite"></p>
 <ul id="chairList" class="grid" aria-label="Existing chairs"></ul>
+<dialog id="chairEditDialog" aria-labelledby="chairEditHeading">
+<form id="chairEditForm"><h2 id="chairEditHeading">Edit chair</h2>
+<label class="field">Chair number<input name="number" type="number" min="1" max="2147483647" step="1" required></label>
+<label class="field">Barber<select name="staff"></select></label>
+<label class="field">Availability<select name="status"><option value="idle">Available</option><option value="unavailable">Unavailable</option></select></label>
+<p id="chairEditStatus" class="status" role="status"></p>
+<div class="actions"><button type="button" id="cancelChairEdit" class="button secondary">Cancel</button><button type="submit" id="saveChairEdit" class="button">Save chair</button></div></form></dialog>
 <dialog id="chairDeleteDialog" aria-labelledby="chairDeleteHeading" aria-describedby="chairDeleteHelp">
 <form method="dialog">
 <h2 id="chairDeleteHeading">Delete chair?</h2>
@@ -136,6 +144,12 @@ function renderChairs(){
   const status={idle:'Available',busy:'In service',unavailable:'Unavailable'}[chair.status]||'Status not available';
   meta.className='muted';meta.textContent=(chair.barber_name?chair.barber_name+' · ':'')+status;
   line.append(title,meta);
+  if(canManageStaff&&chair.id){
+   const edit=document.createElement('button');
+   edit.type='button';edit.className='button secondary';edit.style.marginTop='10px';edit.style.marginRight='6px';edit.textContent='Edit';
+   edit.setAttribute('aria-label','Edit Chair '+chair.chair_number);edit.disabled=saving;
+   edit.addEventListener('click',()=>void openChairEdit(chair,edit));line.append(edit);
+  }
   if(canDeleteChairs){
    const remove=document.createElement('button');
    remove.type='button';remove.className='button chair-delete';remove.textContent='Delete';
@@ -168,6 +182,60 @@ el('chairDeleteDialog').addEventListener('close',async()=>{
   saving=false;el('openAddChair').disabled=false;renderChairs();el('openAddChair').focus();
  }
 });
+let chairEditing=null;
+async function openChairEdit(chair,button){
+ if(!canManageStaff||!shopId||saving||el('chairEditDialog').open)return;
+ saving=true;button.disabled=true;
+ try{
+  const roster=await db.from('staff_profiles').select('id,full_name').eq('shop_id',shopId).eq('is_active',true).is('archived_at',null).order('full_name');
+  if(roster.error)throw roster.error;
+  const staff=roster.data||[],form=el('chairEditForm'),select=form.elements.staff;
+  const current=chair.staff_id||null,legacy=!current&&Boolean(chair.barber_name?.trim());
+  chairEditing={chair,staff};el('chairEditHeading').textContent='Edit Chair '+chair.chair_number;form.elements.number.value=chair.chair_number;
+  select.replaceChildren(new Option('Unassigned',''));
+  if(legacy||(current&&!staff.some(p=>p.id===current)))select.add(new Option('Keep current: '+(chair.barber_name||'Assigned barber'),'keep'));
+  for(const p of staff){
+   const other=chairs.find(x=>x.id!==chair.id&&x.staff_id===p.id),opt=new Option(p.full_name+(other?' (Chair '+other.chair_number+')':''),p.id);
+   opt.disabled=!!other;select.add(opt);
+  }
+  select.value=legacy||(current&&!staff.some(p=>p.id===current))?'keep':current||'';
+  form.elements.status.value=chair.status==='unavailable'?'unavailable':'idle';
+  form.elements.status.disabled=select.disabled=chair.status==='busy';
+  el('chairEditStatus').textContent=chair.status==='busy'?'Complete the active booking before changing availability or barber assignment.':'';
+  el('chairEditDialog').showModal();
+ }catch{setStatus('Could not load barbers. Open Edit chair again to retry.',true)}
+ finally{saving=false;button.disabled=false}
+}
+el('cancelChairEdit').onclick=()=>{if(!saving)el('chairEditDialog').close()};
+el('chairEditDialog').addEventListener('cancel',e=>{if(saving)e.preventDefault()});
+el('chairEditForm').onsubmit=async e=>{
+ e.preventDefault();if(saving||!chairEditing||!shopId||!canManageStaff)return;
+ const {chair,staff}=chairEditing,form=e.currentTarget,info=el('chairEditStatus'),number=Number(form.elements.number.value);
+ if(!Number.isSafeInteger(number)||number<1||number>2147483647){info.textContent='Enter a valid whole chair number.';return}
+ const picked=chair.status==='busy'?'keep':form.elements.staff.value,status=chair.status==='busy'?'busy':form.elements.status.value,barber=staff.find(p=>p.id===picked);
+ if(!['idle','unavailable','busy'].includes(status)||(picked&&picked!=='keep'&&!barber)){info.textContent='Choose a valid barber and availability.';return}
+ if(chairs.some(x=>x.id!==chair.id&&x.chair_number===number)){info.textContent='That chair number already exists.';return}
+ const patch={chair_number:number,status};
+ if(picked!=='keep'){patch.staff_id=barber?.id||null;patch.barber_name=barber?.full_name||''}
+ saving=true;el('saveChairEdit').disabled=true;info.textContent='Saving chair…';
+ try{
+  if(chair.status!=='busy'&&(status==='unavailable'||(picked!=='keep'&&((barber?.id||null)!==(chair.staff_id||null)||(!barber&&!!chair.barber_name))))){
+   const serving=await db.from('appointments').select('id').eq('shop_id',shopId).eq('chair_id',chair.id).eq('status','serving').limit(1);
+   if(serving.error){info.textContent='Could not check active bookings. Try again.';return}
+   if(serving.data?.length){info.textContent='Complete the active booking before changing staff or making this chair unavailable.';return}
+  }
+  let q=db.from('chairs').update(patch).eq('id',chair.id).eq('shop_id',shopId).eq('status',chair.status).eq('chair_number',chair.chair_number);
+  q=chair.staff_id?q.eq('staff_id',chair.staff_id):q.is('staff_id',null);
+  q=chair.barber_name==null?q.is('barber_name',null):q.eq('barber_name',chair.barber_name);
+  const {data,error}=await q.select('id,chair_number,barber_name,status,staff_id').maybeSingle();
+  if(error){info.textContent=error.code==='23505'?'That chair number or barber is already assigned.':error.code==='23514'?'Complete the active booking before changing the chair.':'Could not save the chair. Try again.';return}
+  if(!data){info.textContent='This chair changed. Refresh Settings before trying again.';return}
+  chairs=chairs.map(x=>x.id===chair.id?data:x).sort((a,b)=>a.chair_number-b.chair_number);
+  el('chairEditDialog').close();chairEditing=null;setStatus('Chair '+data.chair_number+' updated.');
+  saving=false;renderChairs();el('openAddChair').focus();
+ }catch{info.textContent='Could not confirm the save. Refresh before trying again.'}
+ finally{saving=false;el('saveChairEdit').disabled=false}
+};
 async function addNextChair(){
  if(!shopId||!canManageStaff||saving)return;
  saving=true;el('openAddChair').disabled=true;setStatus('Adding the next chair…');
@@ -191,8 +259,8 @@ async function loadSettings(){
   const result=await db.from('chairs').select('id,chair_number,barber_name,status,staff_id').eq('shop_id',shop.data.id).order('chair_number');
   if(result.error)throw Error('chairs unavailable');
   chairs=result.data||[];shopId=shop.data.id;canDeleteChairs=member.data.role==='owner';
-  renderChairs();el('gate').hidden=true;el('chairsPanel').hidden=false;el('loyaltyPanel').hidden=false;
   canManageStaff=['owner','admin'].includes(member.data.role);
+  renderChairs();el('gate').hidden=true;el('chairsPanel').hidden=false;el('loyaltyPanel').hidden=false;
   el('servicesPanel').hidden=false;void loadServices();
   el('adminShortcut').hidden=false;el('authToggle').hidden=false;el('openAddChair').hidden=!canManageStaff;
   if(canManageStaff){window.BZPresence?.settings(db,shop.data.id,document.querySelector('main'));el('storefrontPanel').hidden=false;void loadStorefrontEditor();el('brandingPanel').hidden=false;void loadBrandEditor();el('reportsPanel').hidden=false;el('soundPanel').hidden=false;el('staffPanel').hidden=false;el('soundSpeed').value=String(shop.data.call_speed_percent||100);savedCallVoice=shop.data.call_voice==='male'?'male':'female';renderVoiceChoice();renderCallSpeed();loadAnnouncementMessage();await loadStaff();}else{el('loyaltyPanel').hidden=true;}
