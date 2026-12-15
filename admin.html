@@ -347,7 +347,7 @@ async function complete(id){
  if(syncBusy){toast('Wait for the previous booking change to save.');return;}
  paymentPromptOpen=true;
  try{
-  const {completeWithPayment}=await import('./booking-completion.js?v=20261214-payment-choice');
+  const {completeWithPayment}=await import('./booking-completion.js?v=daily-cash-up-1');
   const result=await completeWithPayment({db,shop:shopId,booking:b.id,ticket:ticket(b),totalPence:Number.isFinite(b.totalPrice)?Math.round(b.totalPrice*100):null});
   if(!result)return;
   dashboardRevision++;const wasLoading=cloudLoading;await loadCloud();if(wasLoading)scheduleCloudRefresh();
