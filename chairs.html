@@ -153,7 +153,7 @@ async function act(id,action,targetChairId=null){if(actionBusy)return;const b=bo
  if(!authorized||!shop?.id||b.status!=='serving')return;
  actionBusy=true;let refresh=false;
  try{
-  const {completeWithPayment}=await import('./booking-completion.js?v=20261214-payment-choice');
+  const {completeWithPayment}=await import('./booking-completion.js?v=daily-cash-up-1');
   const result=await completeWithPayment({db,shop:shop.id,booking:b.id,ticket:ticket(b),totalPence:Number.isFinite(b.total_price_pence)?b.total_price_pence:null});
   if(result){refresh=true;await load();toast(ticket(b)+' completed · '+(result.payment_status==='paid'?'Paid':'Unpaid'));}
  }catch(e){toast('Could not open completion. Try again.');}
