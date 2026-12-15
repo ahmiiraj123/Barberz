@@ -4,6 +4,8 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const SITE = "https://ahmiiraj123.github.io/Barberz/";
 const stage: Record<string,string> = {
+  queue_delay:"Your wait is taking longer than expected. Open Barberz to check the live queue.",
+  queue_approaching:"Your turn is getting close. Please wait for the chair call before coming up.",
   called:"It’s your turn. Please come to the shop or check in with the team.",
   serving:"Your appointment has started.",
   completed:"Your appointment is complete.",
@@ -52,7 +54,7 @@ async function deliver(job:Job, pub:string, priv:string):Promise<State> {
   let request;
   try {
     request=webpush.generateRequestDetails({endpoint:job.endpoint,keys:{p256dh:job.p256dh,auth:job.auth}},JSON.stringify(payload),{
-      TTL:job.status==="test"?180:900,urgency:job.status==="called"?"high":"normal",contentEncoding:"aes128gcm",
+      TTL:job.status==="test" || job.status.startsWith("queue_") ? 180 : 900,urgency:job.status==="called"?"high":"normal",contentEncoding:"aes128gcm",
       vapidDetails:{subject:"https://ahmiiraj123.github.io/Barberz/",publicKey:pub,privateKey:priv}
     });
   } catch { return "drop"; }
