@@ -27,6 +27,51 @@ async function permissionState(){
  try{return (await navigator.permissions.query({name:"geolocation"})).state}catch{return "unknown"}
 }
 function canRead(s){return s===customerState&&s.enabled&&!document.hidden&&consent()}
+function report(s,version,value){
+ if(!canRead(s)||s.version!==version)return;
+ const now=Date.now();
+ if(value.status==="unknown"&&s.lastGoodAt&&now-s.lastGoodAt<18000)return;
+ if(value.status!=="unknown")s.lastGoodAt=now;
+ if(s.lastReport?.status===value.status&&s.lastReport?.distance===value.distance&&now-(s.reportAt||0)<18000){s.queued=null;return;}
+ s.queued={version,value};
+ function flush(){
+  clearTimeout(s.flushTimer);s.flushTimer=null;
+  const ref=s.queued;if(!ref||!canRead(s)||s.version!==ref.version||s.pending)return;
+  const wait=3500-(Date.now()-(s.reportAt||0));
+  if(wait>0){s.flushTimer=setTimeout(flush,wait);return}
+  s.queued=null;s.reportAt=Date.now();
+  const controller=typeof AbortController==="function"?new AbortController():null;
+  s.controller=controller;
+  const timeout=setTimeout(()=>controller?.abort(),9000);
+  let q=s.db.rpc("bz_presence_send_v2",{b:s.id,proof:s.proof,reported:ref.value.status,approx_metres:ref.value.distance});
+  if(controller&&q?.abortSignal)q=q.abortSignal(controller.signal);
+  s.pending=Promise.resolve(q).then(r=>{
+   if(s.version!==ref.version)return;
+   if(!r?.error&&r?.data===true)s.lastReport=ref.value;
+   if(!r?.error&&r?.data===false){stop(s,false);s.config=null;s.configAt=Date.now();}
+  }).catch(()=>{}).finally(()=>{
+   clearTimeout(timeout);s.pending=null;if(s.controller===controller)s.controller=null;
+   if(s.queued&&canRead(s))flush();
+  });
+ }
+ flush();
+}
+async function startMovementWatch(s){
+ if(!navigator.geolocation?.watchPosition)return;
+ const version=s.version,perm=await permissionState();
+ if(!canRead(s)||s.version!==version||(perm!=="granted"&&!(perm==="unknown"&&documentGrant)))return;
+ try{
+  s.watcher=navigator.geolocation.watchPosition(({coords})=>{
+   if(!canRead(s)||s.version!==version)return;
+   s.cleared=false;
+   const result=classify(s.config,coords);
+   if(result.status!=="unknown")s.lastWatchAt=Date.now();
+   report(s,version,result);
+  },err=>{
+   if(err.code===1&&canRead(s)&&s.version===version){documentGrant=false;stop(s,true);}
+  },{enableHighAccuracy:true,maximumAge:3000,timeout:10000});
+ }catch{}
+}
 async function sample(s){
  if(!canRead(s)||s.locating||s.pending)return;
  s.locating=true;const version=s.version;
@@ -44,8 +89,7 @@ async function sample(s){
  function publish({status:reported,distance}){
   s.locating=false;
   if(!current())return;
-  s.pending=Promise.resolve(s.db.rpc("bz_presence_send_v2",{b:s.id,proof:s.proof,reported,approx_metres:distance}))
-   .catch(()=>{}).finally(()=>{s.pending=null});
+  report(s,version,{status:reported,distance});
  }
  function denied(){s.locating=false;documentGrant=false;if(current())stop(s,true);}
  function fallback(){
@@ -66,12 +110,16 @@ async function sample(s){
 }
 function start(s){
  if(!s||s.enabled||!s.config||!navigator.geolocation||!consent()||document.hidden)return;
- s.enabled=true;void sample(s);s.timer=setInterval(()=>void sample(s),12000);
+ s.enabled=true;void startMovementWatch(s);
+ s.initial=setTimeout(()=>{if(!s.lastWatchAt)void sample(s);},3500);
+ s.timer=setInterval(()=>{if(Date.now()-(s.lastWatchAt||0)>11000)void sample(s);},12000);
 }
 function stop(s,clear){
  if(!s)return;
- s.enabled=false;s.version++;
- clearInterval(s.timer);
+ s.enabled=false;s.version++;s.queued=null;s.lastWatchAt=0;s.lastGoodAt=0;s.lastReport=null;s.reportAt=0;
+ clearInterval(s.timer);clearTimeout(s.initial);clearTimeout(s.flushTimer);
+ if(s.watcher!=null){navigator.geolocation?.clearWatch?.(s.watcher);s.watcher=null;}
+ s.controller?.abort();
  if(clear&&!s.clearing&&!s.cleared){
   s.cleared=true;
   s.clearing=Promise.resolve(s.pending).catch(()=>{}).then(()=>s.db.rpc("bz_presence_send_v2",{b:s.id,proof:s.proof,reported:"clear"})).catch(()=>{}).finally(()=>{s.clearing=null});
