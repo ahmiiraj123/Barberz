@@ -13,72 +13,95 @@ function classify(c,p){
 const uuid=/^[0-9a-f-]{36}$/i;
 let customerState=null,staffState=null;
 const consentKey="bz-arrival-consent-v1";
-let memoryConsent=false;
-function consent(){try{return localStorage.getItem(consentKey)==="on"||memoryConsent}catch{return memoryConsent}}
-function decided(){try{return localStorage.getItem(consentKey)!==null||memoryConsent}catch{return memoryConsent}}
-function setConsent(on){memoryConsent=on;try{localStorage.setItem(consentKey,on?"on":"off")}catch{}}
-function start(s){
- if(!s||s.enabled||!s.config||!navigator.geolocation)return;
- s.enabled=true;s.message="Checking your location…";showCustomer(s);sample(s);
- s.timer=setInterval(()=>sample(s),45000);
+let memoryChoice=null,documentGrant=false;
+function choice(){try{return localStorage.getItem(consentKey)||memoryChoice}catch{return memoryChoice}}
+function consent(){return choice()==="on"}
+function decided(){return choice()!==null}
+function setConsent(on){memoryChoice=on?"on":"off";try{localStorage.setItem(consentKey,memoryChoice)}catch{}}
+async function permissionState(){
+ try{return (await navigator.permissions.query({name:"geolocation"})).state}catch{return "unknown"}
 }
-function enableLocation(){
- if(!navigator.geolocation)return Promise.reject(Error("Location is not available on this device."));
- return new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(()=>{
-  setConsent(true);start(customerState);resolve();
- },err=>reject(Error(err.code===1?"Location access is off. You can change it in your browser settings.":"Could not read your location. Try again.")),{enableHighAccuracy:false,maximumAge:30000,timeout:10000}));
-}
-function stopLocation(){setConsent(false);if(customerState)stop(customerState,true);}
-window.addEventListener("storage",e=>{if(e.key===consentKey){memoryConsent=e.newValue==="on";if(memoryConsent)start(customerState);else if(customerState)stop(customerState,false);}});
-function showCustomer(s){
- if(!s.host||!s.host.isConnected)return;
- let box=s.host.querySelector("[data-presence-control]");
- if(!s.config||decided()){box?.remove();return}
- if(!box){box=document.createElement("aside");box.dataset.presenceControl="";box.style.cssText="margin:12px 0;padding:12px;border:1px solid #b3bfb8;border-radius:10px";box.innerHTML='<strong>Arrival status</strong><p style="margin:.4em 0">Optional: share whether you are at the shop while this booking is open. If you’re outside the shop radius, staff see an approximate distance but not your exact location.</p><button type="button" class="btn btn-light"></button><small role="status" style="display:block;margin-top:.45em"></small>';s.host.append(box);}
- box.querySelector("button").textContent=s.enabled?"Stop sharing":"Share arrival status";box.querySelector("button").disabled=Boolean(s.clearing);
- box.querySelector("small").textContent=s.message;
- box.querySelector("button").onclick=()=>{
-  if(s.enabled){stopLocation();return}
-  if(!navigator.geolocation){s.message="Location is not available on this device.";showCustomer(s);return}
-  void enableLocation().catch(err=>{s.message=err.message||"Location permission was not granted.";showCustomer(s);});
- };
-}
-function stop(s,clear){
- s.enabled=false;s.version++;s.message=clear?"Location sharing stopped.":"";
- clearInterval(s.timer);
- if(clear){const last=s.pending;s.clearing=Promise.resolve(last).catch(()=>{}).then(()=>s.db.rpc("bz_presence_send_v2",{b:s.id,proof:s.proof,reported:"clear"})).catch(()=>{}).finally(()=>{s.clearing=null;showCustomer(s)});}
- showCustomer(s);
-}
-function sample(s){
- if(s!==customerState||!s.enabled||document.hidden||s.locating||s.pending)return;
+function canRead(s){return s===customerState&&s.enabled&&!document.hidden&&consent()}
+async function sample(s){
+ if(!canRead(s)||s.locating||s.pending)return;
  s.locating=true;const version=s.version;
- function finish(){s.locating=false;return s===customerState&&s.enabled&&s.version===version&&!document.hidden}
- function publish({status:reported,distance}){
-  if(!finish())return;
-  s.pending=Promise.resolve(s.db.rpc("bz_presence_send_v2",{b:s.id,proof:s.proof,reported,approx_metres:distance})).then(r=>{
-   if(s.version!==version)return;
-   s.message=r.error||r.data!==true?"Status could not be updated.":reported==="inside"?"Shared: at the shop":reported==="outside"?"Shared: away from the shop":"Location was not accurate enough to check.";
-  }).catch(()=>{if(s.version===version)s.message="Status could not be updated.";}).finally(()=>{s.pending=null;showCustomer(s)});
- }
- navigator.geolocation.getCurrentPosition(p=>publish(classify(s.config,p.coords)),err=>{
-  if(err.code===1){if(finish()){setConsent(false);stop(s,true);s.message="Location permission is off. You can still use your booking.";showCustomer(s);}return;}
-  publish({status:"unknown",distance:null});
- },{enableHighAccuracy:true,maximumAge:10000,timeout:10000});
-}
-function customer(db,host,id,proof){
- if(!host||!uuid.test(id||"")){
-  if(customerState){stop(customerState,false);customerState.host?.querySelector("[data-presence-control]")?.remove();customerState=null}
+ const current=()=>canRead(s)&&s.version===version;
+ const p=await permissionState();
+ if(!current()){s.locating=false;return}
+ if(p!=="granted"&&!(p==="unknown"&&documentGrant)){
+  s.locating=false;
+  // Never silently re-prompt after "allow once" expires or consent is revoked.
+  if(p==="denied")documentGrant=false;
+  stop(s,p==="denied");
   return;
  }
- if(customerState?.id===id&&customerState?.proof===proof){customerState.host=host;showCustomer(customerState);return}
- if(customerState){stop(customerState,false);customerState.host?.querySelector("[data-presence-control]")?.remove();}
- const s=customerState={db,host,id,proof:proof||null,config:null,message:"",version:0,enabled:false};
- Promise.resolve(db.rpc("bz_presence_config",{b:id,proof:s.proof})).then(r=>{if(s===customerState&&!r.error){s.config=r.data;showCustomer(s);if(consent())start(s)}}).catch(()=>{});
+ s.cleared=false;
+ function publish({status:reported,distance}){
+  s.locating=false;
+  if(!current())return;
+  s.pending=Promise.resolve(s.db.rpc("bz_presence_send_v2",{b:s.id,proof:s.proof,reported,approx_metres:distance}))
+   .catch(()=>{}).finally(()=>{s.pending=null});
+ }
+ try{
+  navigator.geolocation.getCurrentPosition(p=>publish(classify(s.config,p.coords)),err=>{
+   if(err.code===1){s.locating=false;documentGrant=false;if(current())stop(s,true);return}
+   publish({status:"unknown",distance:null});
+  },{enableHighAccuracy:true,maximumAge:5000,timeout:9500});
+ }catch{s.locating=false}
 }
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&customerState)sample(customerState)});
+function start(s){
+ if(!s||s.enabled||!s.config||!navigator.geolocation||!consent()||document.hidden)return;
+ s.enabled=true;void sample(s);s.timer=setInterval(()=>void sample(s),12000);
+}
+function stop(s,clear){
+ if(!s)return;
+ s.enabled=false;s.version++;
+ clearInterval(s.timer);
+ if(clear&&!s.clearing&&!s.cleared){
+  s.cleared=true;
+  s.clearing=Promise.resolve(s.pending).catch(()=>{}).then(()=>s.db.rpc("bz_presence_send_v2",{b:s.id,proof:s.proof,reported:"clear"})).catch(()=>{}).finally(()=>{s.clearing=null});
+ }
+}
+async function enableLocation(){
+ if(!navigator.geolocation)throw Error("Location is not available on this device.");
+ try{
+  await new Promise((ok,bad)=>navigator.geolocation.getCurrentPosition(()=>ok(),bad,{enableHighAccuracy:false,maximumAge:30000,timeout:10000}));
+  documentGrant=true;
+ }catch(e){
+  if(await permissionState()!=="granted"){setConsent(false);throw Error(e?.code===1?"Location is off. You can change it in your device settings.":"Location could not be verified. You can still book.");}
+ }
+ setConsent(true);resumeCustomer();
+}
+function stopLocation(){setConsent(false);documentGrant=false;stop(customerState,true);}
+window.addEventListener("storage",e=>{if(e.key!==consentKey)return;memoryChoice=e.newValue;if(consent())resumeCustomer();else stop(customerState,false);});
+function customer(db,host,id,proof){
+ if(!uuid.test(id||"")){stop(customerState,false);customerState=null;return;}
+ const cleanProof=proof||null;
+ if(customerState?.id===id&&customerState.proof===cleanProof){resumeCustomer();return;}
+ stop(customerState,false);
+ const s=customerState={db,id,proof:cleanProof,config:null,version:0,enabled:false,locating:false,pending:null,configAt:0};
+ s.loadConfig=()=>{
+  if(!consent()||document.hidden||s.configLoading||(s.configAt&&Date.now()-s.configAt<30000))return;
+  s.configAt=Date.now();s.configLoading=true;
+  Promise.resolve(db.rpc("bz_presence_config",{b:id,proof:s.proof})).then(r=>{
+   if(s===customerState&&!r.error&&r.data){s.config=r.data;start(s);}
+  }).catch(()=>{}).finally(()=>{s.configLoading=false});
+ };
+ s.loadConfig();
+}
+function resumeCustomer(){
+ if(!consent()||document.hidden||!customerState)return;
+ if(customerState.config)start(customerState);
+ else customerState.loadConfig?.();
+}
+document.addEventListener("visibilitychange",()=>{if(document.hidden){if(!navigator.permissions)documentGrant=false;stop(customerState,false);}else resumeCustomer()});
+window.addEventListener("focus",resumeCustomer);
+try{navigator.permissions?.query({name:"geolocation"}).then(p=>{
+ p.addEventListener?.("change",()=>{if(p.state==="granted")resumeCustomer();else{documentGrant=false;stop(customerState,p.state==="denied");}});
+}).catch(()=>{});}catch{}
 function paintStaff(s){
  for(const cell of document.querySelectorAll("[data-bz-presence]")){
-  const r=s.rows.get(cell.dataset.bzPresence),fresh=r&&Date.now()-Date.parse(r.checked_at)<150000;
+  const r=s.rows.get(cell.dataset.bzPresence),fresh=r&&Date.now()-Date.parse(r.checked_at)<60000;
   cell.textContent=fresh&&r.status==="inside"?"Within shop radius":fresh&&r.status==="outside"?"Outside shop radius"+(r.approx_metres==null?"":r.approx_metres===0?" · <100 m":r.approx_metres<1000?" · ~"+r.approx_metres+" m":" · ~"+(r.approx_metres/1000).toFixed(1)+" km"):"Not verified";
   cell.title=fresh?"Customer device reported this status.":"No recent location shared.";
  }
@@ -105,5 +128,5 @@ function settings(db,sid,host){
  loc.onclick=()=>{if(!navigator.geolocation){msg.textContent="Location is unavailable. Enter the shop coordinates.";return}loc.disabled=true;navigator.geolocation.getCurrentPosition(({coords})=>{loc.disabled=false;if(coords.accuracy>45){msg.textContent="The reading is too imprecise. Try nearer a window or enter the shop coordinates.";return}lat.value=coords.latitude.toFixed(6);lng.value=coords.longitude.toFixed(6);msg.textContent="Pin captured. Save it only if you’re at the shop."},()=>{loc.disabled=false;msg.textContent="Could not get your location. Enter the coordinates or try again.";},{enableHighAccuracy:true,timeout:12000,maximumAge:0});};
  form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const r=await db.rpc("bz_presence_setup",{sid,latitude:Number(lat.value),longitude:Number(lng.value),radius_m:Number(radius.value),enable_sharing:enabled.checked});if(r.error||r.data!==true)throw Error();msg.textContent=enabled.checked?"Shop pin saved. Arrival sharing is enabled.":"Shop pin saved. Arrival sharing is off.";}catch{msg.textContent="Could not save the shop pin.";}finally{save.disabled=false;}};
 }
-window.BZPresence={customer,staff,settings,consent,enableLocation,stopLocation};
+window.BZPresence={customer,staff,settings,consent,decided,permissionState,enableLocation,stopLocation};
 })();
