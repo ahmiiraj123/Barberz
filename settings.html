@@ -13,6 +13,8 @@
 #storefrontPanel .sf-fields{display:grid;gap:12px;max-width:42rem}#storefrontPanel .sf-fields input[type=text],#storefrontPanel textarea{width:100%;box-sizing:border-box;padding:10px 11px;border:1px solid var(--line,#d8ded0);border-radius:9px;background:#fff;color:#22251e;font:inherit;font-size:16px}#storefrontPanel .sf-fields label{display:block;font-weight:700}#storefrontPanel textarea{resize:vertical;min-height:82px}#storefrontPanel .sf-help{display:block;margin:3px 0 0;font-size:.85rem}#storefrontPanel .sf-toggles{padding:11px 12px;border:1px solid var(--line,#d8ded0);border-radius:10px;margin:0}#storefrontPanel .sf-toggles label{min-height:44px;display:flex;align-items:center;gap:8px}#storefrontPanel input[type=checkbox]{width:18px;height:18px;margin:0;flex:none}#storefrontPanel .sf-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#storefrontPanel .sf-actions .button{min-height:44px}#storefrontStatus:empty{display:none}
 </style>
 <style id="barberz-settings-layout">
+#chairDeleteDialog{width:min(calc(100% - 32px),420px);padding:22px;border:1px solid var(--line);border-radius:17px;color:var(--ink);background:#fff}
+#chairDeleteDialog::backdrop{background:#13281db5}.settings-layout .button.chair-delete{background:#fff3f1;color:#8f2720;border:1px solid #e6bcba}.settings-layout #chairList .chair-delete{margin-top:10px}
 .settings-layout [data-settings-inactive]{display:none!important}
 .settings-links a[aria-current="location"]{background:#dcebd9;color:#153c29;box-shadow:inset 3px 0 #41744d;font-weight:800}
 :root{--bg:#f2f4ee;--ink:#172019;--muted:#536257;--line:#dfe7de}
@@ -47,6 +49,13 @@
 <div class="row"><div><h2 id="chairsHeading">Chairs</h2><p class="muted">New chairs take the next number. Assign a barber later from Edit chair.</p></div><button type="button" id="openAddChair" class="button" hidden>Add chair</button></div>
 <p class="status" id="status" role="status" aria-live="polite"></p>
 <ul id="chairList" class="grid" aria-label="Existing chairs"></ul>
+<dialog id="chairDeleteDialog" aria-labelledby="chairDeleteHeading" aria-describedby="chairDeleteHelp">
+<form method="dialog">
+<h2 id="chairDeleteHeading">Delete chair?</h2>
+<p id="chairDeleteHelp">Only unused chairs can be removed. This does not delete bookings.</p>
+<div class="actions"><button class="button secondary" value="cancel" autofocus>Keep chair</button><button class="button chair-delete" value="delete">Delete chair</button></div>
+</form>
+</dialog>
 </section>
 <section class="panel" id="staffPanel" hidden aria-labelledby="staffHeading">
 <div class="row"><div><h2 id="staffHeading">Barbers</h2><p class="muted">Add or edit barber names and contact details. These profiles do not create login accounts.</p></div><button type="button" class="button" id="openStaff" aria-controls="staffForm" aria-expanded="false">Add barber</button></div>
@@ -114,7 +123,7 @@
 const db=window.supabase.createClient('https://rbaavcndlqzlykjpvgut.supabase.co','sb_publishable_SeUI225CxxQmNl_rxq0U6g_zv2kg3df');
 window.BarberzBrand?.start(db);
 const el=id=>document.getElementById(id);
-let shopId=null,chairs=[],saving=false,staffProfiles=[],canManageStaff=false,staffEditing=null,staffSaving=false;
+let shopId=null,chairs=[],saving=false,staffProfiles=[],canManageStaff=false,staffEditing=null,staffSaving=false,canDeleteChairs=false,deleteTarget=null;
 function setStatus(text,error=false){const elStatus=el('status');elStatus.textContent=text;elStatus.classList.toggle('error',error)}
 function showGate(text){el('gate').hidden=false;el('gateText').textContent=text;el('signIn').hidden=false;el('chairsPanel').hidden=true;el('loyaltyPanel').hidden=true;el('servicesPanel').hidden=true;el('reportsPanel').hidden=true;el('storefrontPanel').hidden=true}
 function renderChairs(){
@@ -126,9 +135,39 @@ function renderChairs(){
   line.className='chair';title.textContent='Chair '+chair.chair_number;
   const status={idle:'Available',busy:'In service',unavailable:'Unavailable'}[chair.status]||'Status not available';
   meta.className='muted';meta.textContent=(chair.barber_name?chair.barber_name+' · ':'')+status;
-  line.append(title,meta);list.append(line);
+  line.append(title,meta);
+  if(canDeleteChairs){
+   const remove=document.createElement('button');
+   remove.type='button';remove.className='button chair-delete';remove.textContent='Delete';
+   remove.setAttribute('aria-label','Delete Chair '+chair.chair_number);
+   remove.disabled=saving||!chair.id||chair.status==='busy'||!!chair.staff_id||!!chair.barber_name?.trim();
+   remove.addEventListener('click',()=>{
+    if(saving||remove.disabled)return;
+    deleteTarget=chair;
+    el('chairDeleteHeading').textContent='Delete Chair '+chair.chair_number+'?';
+    el('chairDeleteDialog').returnValue='';
+    el('chairDeleteDialog').showModal();
+   });
+   line.append(remove);
+  }
+  list.append(line);
  }
 }
+el('chairDeleteDialog').addEventListener('close',async()=>{
+ const chair=deleteTarget;deleteTarget=null;
+ if(el('chairDeleteDialog').returnValue!=='delete'||!chair?.id||!shopId||!canDeleteChairs||saving)return;
+ saving=true;el('openAddChair').disabled=true;renderChairs();setStatus('Deleting Chair '+chair.chair_number+'…');
+ try{
+  const result=await db.rpc('bz_delete_unused_chair',{target_shop:shopId,target_chair:chair.id});
+  if(result.error||result.data!==chair.id)throw result.error||new Error('Unconfirmed change');
+  chairs=chairs.filter(item=>item.id!==chair.id);
+  setStatus('Chair '+chair.chair_number+' deleted.');
+ }catch(e){
+  setStatus(['P0001','P0002','42501'].includes(e?.code)?e.message:'Could not confirm deletion. Refresh Settings and check before trying again.',true);
+ }finally{
+  saving=false;el('openAddChair').disabled=false;renderChairs();el('openAddChair').focus();
+ }
+});
 async function addNextChair(){
  if(!shopId||!canManageStaff||saving)return;
  saving=true;el('openAddChair').disabled=true;setStatus('Adding the next chair…');
@@ -149,9 +188,9 @@ async function loadSettings(){
   if(shop.error||!shop.data)throw Error('shop unavailable');
   const member=await db.from('shop_members').select('role').eq('shop_id',shop.data.id).eq('user_id',user.id).maybeSingle();
   if(member.error||!member.data)return showGate('This account does not have access to shop settings.');
-  const result=await db.from('chairs').select('chair_number,barber_name,status').eq('shop_id',shop.data.id).order('chair_number');
+  const result=await db.from('chairs').select('id,chair_number,barber_name,status,staff_id').eq('shop_id',shop.data.id).order('chair_number');
   if(result.error)throw Error('chairs unavailable');
-  chairs=result.data||[];shopId=shop.data.id;
+  chairs=result.data||[];shopId=shop.data.id;canDeleteChairs=member.data.role==='owner';
   renderChairs();el('gate').hidden=true;el('chairsPanel').hidden=false;el('loyaltyPanel').hidden=false;
   canManageStaff=['owner','admin'].includes(member.data.role);
   el('servicesPanel').hidden=false;void loadServices();
