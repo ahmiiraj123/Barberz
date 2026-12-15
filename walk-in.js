@@ -124,15 +124,31 @@ async function showServices(){
  const list=$("serviceOptions");list.replaceChildren(Object.assign(document.createElement("legend"),{textContent:"Available services"}));
  $("serviceDialog").showModal();
  try{
-  const r=await db.from("services").select("id,name,price_pence,duration_minutes").eq("shop_id",await shop()).eq("active",true).order("created_at");
+  const sid=await shop();
+  const chair=$("walkinChair");
+  chair.closest("label").hidden=!draft;
+  chair.replaceChildren(Object.assign(document.createElement("option"),{value:"",textContent:"Any available barber"}));
+  const [r,chairs]=await Promise.all([
+   db.from("services").select("id,name,price_pence,duration_minutes").eq("shop_id",sid).eq("active",true).order("created_at"),
+   draft?db.from("chairs").select("id,chair_number,barber_name,status").eq("shop_id",sid).order("chair_number"):Promise.resolve({data:[]})
+  ]);
+  if(run===serviceRevision&&!chairs.error)for(const c of chairs.data||[]){
+   const label=(c.barber_name||"Barber")+" · Chair "+c.chair_number;
+   chair.append(Object.assign(document.createElement("option"),{value:c.id,textContent:label+(c.status==="unavailable"?" (unavailable)":""),disabled:c.status==="unavailable"}));
+  }
+  if(draft&&chairs.error)$("chairNote").textContent="Specific chairs are temporarily unavailable; you can still choose Any available barber.";
+  else $("chairNote").textContent="Choose any available barber, or wait for a specific chair.";
   if(run!==serviceRevision||(record?.appointment_id||null)!==id||!$("serviceDialog").open)return;
   if(r.error)throw r.error;
   for(const service of r.data||[]){
    const label=document.createElement("label");
-   label.style.cssText="display:flex;align-items:center;gap:.75rem;padding:.65rem 0;font-size:16px";
+   label.className="walk-service-option";
    const input=document.createElement("input");
-   input.type="checkbox";input.name="services";input.value=service.id;input.style.cssText="width:22px;height:22px;flex:0 0 22px";
-   label.append(input,document.createTextNode(service.name+" · "+new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(service.price_pence/100)+" · "+service.duration_minutes+" min"));
+   input.type="checkbox";input.name="services";input.value=service.id;
+   const copy=document.createElement("span"),name=document.createElement("strong"),duration=document.createElement("small"),price=document.createElement("b");
+   copy.className="walk-service-copy";name.textContent=service.name;duration.textContent=service.duration_minutes+" min";copy.append(name,duration);
+   price.textContent=new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(service.price_pence/100);
+   label.append(input,copy,price);
    list.append(label);
   }
   $("saveServices").disabled=!r.data?.length;
@@ -144,7 +160,7 @@ $("serviceForm").onsubmit=async e=>{
  if(servicesBusy||(!draft&&!canChoose()))return;
  const ids=new FormData(e.target).getAll("services");
  if(!ids.length){$("serviceError").textContent="Choose at least one service.";return}
- if(draft){await confirmDraft(ids);return;}
+ if(draft){await confirmDraft(ids,$("walkinChair").value||null);return;}
  const b=record,proof=useKey();
  servicesBusy=true;$("saveServices").disabled=true;$("serviceError").textContent="";
  try{
@@ -169,6 +185,7 @@ async function load(initial=false){
   const s=await db.auth.getSession();if(s.error)throw s.error;
   if(run!==revision)return;
   viewer=s.data.session?.user||null;
+  window.BZBookingPush?.arrangeAccount(db,viewer?.id);
   const r=await db.rpc("bz_walkin_status",{p_checkin_key:requestKey});
   if(r.error)throw r.error;if(run!==revision)return;
   let found=r.data||null;
@@ -218,7 +235,7 @@ async function create(form){
  if(!n||p.replace(/\D/g,"").length<7){$("formError").textContent="Enter your name and a valid mobile number.";return}
  draft={name:n,phone:p,owner:viewer?.id||null};close("detailsDialog");await showServices();
 }
-async function confirmDraft(ids){
+async function confirmDraft(ids,chair){
  const details=draft;
  if(!details||busy)return;
  busy=true;servicesBusy=true;$("saveServices").disabled=true;$("serviceError").textContent="";
@@ -229,7 +246,7 @@ async function confirmDraft(ids){
    if((session.data.session?.user?.id||null)!==details.owner){draft=null;close("serviceDialog");void load(true);return}
    if(await findOther()){draft=null;close("serviceDialog");goToActive();return}
    const current=useKey();
-   const r=await db.rpc("bz_confirm_walkin_services",{p_checkin_key:current,p_name:details.name,p_phone:details.phone,p_services:ids});
+   const r=await db.rpc("bz_confirm_walkin_chair",{p_checkin_key:current,p_name:details.name,p_phone:details.phone,p_services:ids,p_chair:chair});
    if(r.error){if(r.error.code==="PBA01"&&await findOther()){draft=null;close("serviceDialog");goToActive();return}
     throw r.error;
    }

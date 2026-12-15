@@ -140,13 +140,14 @@ async function signOutCustomer(){
  try{
   render();
   adoptEarlierBrowserBooking();
+  await window.BZBookingPush?.detachAccount(db);
   const {error}=await db.auth.signOut({scope:'local'});
   if(error)throw error;
   syncAccount(null);
   closeModal();
   toast('Signed out');
  }catch(e){toast('Could not sign out. Please try again.');}
- finally{signingOut=false;render();}
+ finally{window.BZBookingPush?.resumeAccount();signingOut=false;render();}
 }
 const seed={shopName:'Barberz Studio',bookingsOpen:true,nextNumber:7,chairs:[
 {id:'11111111-1111-4111-8111-111111111111',number:1,barber:'Barber 1',status:'idle'},

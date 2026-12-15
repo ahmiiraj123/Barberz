@@ -30,6 +30,45 @@ async function device(db,manual){
  if(key.error)throw Error("Could not start notifications. Try again.");
  return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:publicKey(key.data)});
 }
+let registeredUser=null,registrationWork=null,registerAt=0,signingOutAccount=false;
+async function registerAccount(db,user,sub=null,force=false){
+ if(!user||!available||(ios&&!installed)||Notification.permission!=="granted"||get(pref)!=="on"||signingOutAccount)return false;
+ if(!force&&registeredUser===user)return true;
+ if(registrationWork){await registrationWork.catch(()=>{});if(!force&&registeredUser===user)return true;}
+ if(signingOutAccount)return false;
+ registerAt=Date.now();
+ registrationWork=(async()=>{
+  const current=await db.auth.getSession();
+  if(current.error||current.data.session?.user?.id!==user||signingOutAccount)return false;
+  const target=sub||await device(db,false);if(!target||signingOutAccount)return false;
+  const r=await db.rpc("bz_push_account_enable",keyArgs(target));
+  if(r.error||r.data!==true)return false;
+  registeredUser=user;
+  if(shownContext?.ctx.user===user){shownContext.ctx.on=true;remember(shownContext.ctx);control(shownContext.db,shownContext.ctx,false);}
+  return true;
+ })();
+ try{return await registrationWork}finally{registrationWork=null}
+}
+function arrangeAccount(db,user){
+ if(!user||registeredUser===user||registrationWork||signingOutAccount||Date.now()-registerAt<5000)return;
+ setTimeout(()=>{if(!registrationWork&&!signingOutAccount)void registerAccount(db,user).catch(()=>{});},0);
+}
+async function detachAccount(db){
+ signingOutAccount=true;
+ try{
+  await registrationWork?.catch(()=>{});
+  const session=await db.auth.getSession();
+  if(session.error)throw session.error;
+  if(!session.data.session?.user||!("serviceWorker" in navigator))return;
+  const reg=await navigator.serviceWorker.getRegistration(new URL("./",location.href).href);
+  const sub=await reg?.pushManager.getSubscription();
+  if(sub){
+   const r=await db.rpc("bz_push_account_disable",{p_endpoint:sub.endpoint});
+   if(r.error||r.data!==true)throw Error("Could not turn off this account’s alerts on this device.");
+  }
+ }finally{registeredUser=null;registerAt=0;}
+}
+function resumeAccount(){signingOutAccount=false}
 const keyArgs=sub=>{const keys=sub.toJSON().keys||{};return {p_endpoint:sub.endpoint,p_p256dh:keys.p256dh,p_auth:keys.auth}};
 async function subscribe(db,ctx,manual){
  const sub=await device(db,manual);
@@ -44,6 +83,7 @@ function control(db,ctx,open=false){
  const box=document.getElementById("bzPushControls"),button=document.getElementById("bzPushButton"),notice=document.getElementById("bzPushNotice"),dialog=document.getElementById("bzPushDialog"),accept=document.getElementById("bzPushAccept"),detail=document.getElementById("bzPushDetail");
  if(!box||!button||!notice||!dialog||!accept)return;
  const ticket="B"+String(ctx.ticket).padStart(3,"0"),needsInstall=ios&&!installed;
+ if(ctx.user&&registeredUser===ctx.user&&get(pref)==="on")ctx.on=true;
  const clip=document.getElementById("bzPushInstallClip"),title=document.getElementById("bzPushTitle"),intro=document.getElementById("bzPushIntro");
  const close=dialog.querySelector('form[method="dialog"] button');
  let busy=false,showingGuide=false;
@@ -84,6 +124,7 @@ function control(db,ctx,open=false){
   busy=true;sync();
   try{
    if(ctx.on){
+    if(ctx.user){const prior=get(pref);put(pref,"off");try{await detachAccount(db);}catch(e){if(prior)put(pref,prior);throw e;}finally{resumeAccount();}}
     const reg=await navigator.serviceWorker.getRegistration(new URL("./",location.href).href);
     const sub=await reg?.pushManager.getSubscription();
     if(sub){
@@ -92,7 +133,7 @@ function control(db,ctx,open=false){
     }
     ctx.on=false;remember(ctx);put(pref,"off");say("Updates are off for this booking and won’t start automatically for future bookings.");
    }else{
-    await subscribe(db,ctx,true);put(pref,"on");if(dialog.open)dialog.close();say("Updates are on for this booking and future bookings made on this device.");
+    await subscribe(db,ctx,true);put(pref,"on");if(ctx.user){if(!await registerAccount(db,ctx.user,null,true))throw Error("Booking updates are on, but account-wide alerts could not be set up. Try again from Permissions.");}if(dialog.open)dialog.close();say("Updates are on for this booking and future bookings made on this device.");
    }
   }catch(e){say(e.message||"Could not change notifications.");}
   finally{busy=false;sync()}
@@ -116,16 +157,21 @@ async function enableDevice(){
  const sub=await device(permissionClient,true);
  if(!sub)throw Error("Could not start notifications.");
  put(pref,"on");
+ const session=await permissionClient.auth.getSession();
+ const user=session.data.session?.user?.id;
+ if(user&&!await registerAccount(permissionClient,user,sub,true))throw Error("Could not enable alerts for this account. Try again.");
  if(shownContext){await subscribe(shownContext.db,shownContext.ctx,false);control(shownContext.db,shownContext.ctx,false);}
 }
 let permissionClient=null;
 function setPermissionClient(db){permissionClient=db}
 function offer(db,booking,user){
+ arrangeAccount(db,user);
  if(!booking||!uuid.test(booking.appointment_id)||(!booking.push_proof&&!user))return;
  recent={id:booking.appointment_id,proof:booking.push_proof||null,user:user||null,ticket:booking.assigned_ticket,at:Date.now()};
  remember(recent);activeKey=recent.id;control(db,recent,true);
 }
 function restore(db,bookings,user){
+ arrangeAccount(db,user);
  const active=Array.isArray(bookings)?bookings.find(b=>uuid.test(b.id||"")&&["waiting","called","serving"].includes(b.status)):null;
  const saved=rows().find(b=>b.id===active?.id)||(active?{id:active.id,user,ticket:active.ticket_number,at:Date.now()}:null);
  const target=recent&&(recent.user===user||!recent.user)?recent:saved||rows().find(b=>!b.user||b.user===user);
@@ -160,5 +206,5 @@ function showGuestSetupHint(form,signedIn){
   form.querySelector('input[name="name"]')?.focus();
  };
 }
-window.BZBookingPush=Object.freeze({offer,restore,showGuestSetupHint,info,enableDevice,setPermissionClient});
+window.BZBookingPush=Object.freeze({offer,restore,showGuestSetupHint,info,enableDevice,setPermissionClient,detachAccount,resumeAccount,arrangeAccount});
 })();
