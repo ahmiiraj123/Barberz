@@ -271,7 +271,59 @@ function allWaiting(){return state.bookings.filter(b=>b.status==='waiting').sort
 function waitingFor(c){return state.bookings.filter(b=>b.chairId===c.id&&b.status==='waiting').sort((a,b)=>a.number-b.number)}
 function elapsed(b){return b?.startedAt?Math.max(0,Math.floor((Date.now()-b.startedAt)/60000)):0}
 function queuePosition(b){if(!b)return 0;const q=state.bookings.filter(x=>x.status==='waiting'&&(b.chairId?x.chairId===b.chairId:!x.chairId||x.chairId===b.chairId)).sort((a,b)=>a.number-b.number);return q.findIndex(x=>x.id===b.id)+1}
-function estimate(b){if(!b)return 0;const c=state.chairs.find(x=>x.id===b.chairId);if(!c)return 0;const current=currentFor(c);const remaining=current?Math.max(0,duration(current)-elapsed(current)):0;const ahead=state.bookings.filter(x=>x.chairId===c.id&&x.id!==b.id&&['waiting','called'].includes(x.status)&&x.number<b.number).sort((x,y)=>x.number-y.number);return remaining+ahead.reduce((n,x)=>n+duration(x),0)}
+// Calculate once per render. Route each shared ticket to one eligible chair, not every chair.
+function customerWaitSnapshot(chairs, bookings, expectedMinutes, now=Date.now()){
+ const capacity=new Map(), byId=new Map(chairs.map(c=>[c.id,c])), byBooking=new Map();
+ const serving=new Map(bookings.filter(b=>b.status==='serving').map(b=>[b.chairId,b]));
+ const paused=c=>c?.shift==='on_break'?'Barber on break':c?.shift==='off_shift'?'Barber off shift':!c||c.status==='unavailable'?'Chair paused':'';
+ const minutes=b=>{
+  const n=Number(expectedMinutes(b));
+  return Number.isFinite(n)&&n>0?n:20;
+ };
+ for(const c of chairs){
+  if(paused(c))continue;
+  const current=serving.get(c.id);
+  const spent=current?.startedAt?Math.max(0,(now-current.startedAt)/60000):0;
+  const nominal=current?minutes(current):0;
+  const over=Boolean(current&&spent>=nominal+5), missing=(!current&&c.status==='busy')||Boolean(current&&!current.startedAt);
+  capacity.set(c.id,{low:over?5:missing?5:Math.max(0,nominal-spent-5),
+                     high:over?20:missing?Math.max(20,nominal+10):Math.max(0,nominal-spent+(current?8:0)),
+                     delayed:over, unknown:missing});
+ }
+ const ordered=bookings.filter(b=>b.status==='waiting'||b.status==='called').sort((a,b)=>Number(a.number)-Number(b.number));
+ const called=ordered.filter(b=>b.status==='called');
+ // A called ticket is already ahead of waiting tickets. It does not acquire a new ETA.
+ for(const b of called){
+  const slot=capacity.get(b.chairId);
+  if(!slot)continue;
+  slot.low+=Math.max(1,minutes(b)-5);
+  slot.high+=minutes(b)+8;
+ }
+ const label=(slot)=>{
+  if(!slot)return 'Queue paused · no barber available';
+  if(slot.unknown)return 'Wait estimate unavailable';
+  const lo=Math.floor(slot.low/5)*5, hi=Math.max(lo+5,Math.ceil(slot.high/5)*5);
+  const range=lo===0?(hi===5?'Up to 5 min':'Up to '+hi+' min'):lo+'–'+hi+' min';
+  return (slot.delayed?'Running late · ':'')+range;
+ };
+ // Chair-specific tickets have priority on that chair, as in Call Next.
+ const waiting=ordered.filter(b=>b.status==='waiting');
+ for(const b of [...waiting.filter(b=>b.chairId),...waiting.filter(b=>!b.chairId)]){
+  const chair=byId.get(b.chairId);
+  if(b.chairId&&paused(chair)){byBooking.set(b.id,'Queue paused · '+paused(chair));continue}
+  const slot=b.chairId?capacity.get(b.chairId):[...capacity.values()].sort((a,b)=>Number(a.unknown)-Number(b.unknown)||a.high-b.high||a.low-b.low)[0];
+  byBooking.set(b.id,label(slot));
+  if(slot){
+   slot.low+=Math.max(1,minutes(b)-5);
+   slot.high+=minutes(b)+8;
+  }
+ }
+ return b=>b.status==='called'?'Your turn next':b.status==='serving'?'Being served':b.status!=='waiting'?'—':byBooking.get(b.id)||'Wait estimate unavailable';
+}
+function currentCustomerWait(){
+ if(!shopId||!queueChecked||cloudError)return b=>b.status==='waiting'?'Wait estimate unavailable':statusLabel(b.status);
+ return customerWaitSnapshot(state.chairs,state.bookings,duration);
+}
 function statusLabel(s){return ({busy:'Busy',idle:'Idle',unavailable:'Unavailable',waiting:'Waiting',called:'Your turn next',serving:'Being served',completed:'Completed',cancelled:'Cancelled',noshow:'No-show'})[s]||s}
 function badge(s){return '<span class="status status-'+(s==='busy'?'busy':s==='idle'?'idle':s==='unavailable'?'unavailable':s==='called'?'next':s==='serving'?'busy':s==='completed'?'idle':'unavailable')+'">'+esc(statusLabel(s))+'</span>'}
 function currentChairStatus(c){if(c.status==='unavailable')return 'unavailable';if(currentFor(c))return 'busy';if(assignedNext(c))return 'next';return 'idle'}
@@ -288,11 +340,12 @@ function customerAccountView(){
  const bookings=guest&&!owned.some(b=>b.id===guest.appointment_id)?[...owned,guest]:owned;
  const promo=!authUser?'<section class="panel account-prompt"><div><div class="eyebrow">Barberz rewards</div><h3 style="margin:4px 0">Keep your bookings in one place</h3><p class="sub">Create a free account to save your details, see booking history and earn loyalty points.</p></div><div class="account-actions"><button class="btn btn-dark" id="customerJoin">Create account</button><button class="btn btn-light" id="customerSignIn">Sign in</button></div></section>':'';
  if(!authUser&&!guest&&!reminder)return promo;
+ const bookingWait=currentCustomerWait();
  const rows=bookings.map(b=>{
   const id=b.appointment_id||b.id,ref='B'+String(b.ticket_number).padStart(3,'0'),chair=state.chairs.find(c=>c.id===b.chair_id);
   const canManage=safeBookingId.test(id||'')&&['waiting','called'].includes(b.status);
   const amount=Number.isFinite(b.total_price_pence)?'<strong>'+money(b.total_price_pence/100)+'</strong>':'';
-  return '<div class="queue-row"><div class="queue-badge">'+esc(ref)+'</div><div class="grow"><strong>'+esc(b.service_summary||'Barber visit')+'</strong><small>'+esc(statusLabel(b.status))+' · '+esc(chair?.barber||'Any available barber')+'</small></div><div class="account-booking-actions">'+amount+(canManage?'<div class="account-actions"><button type="button" class="btn btn-light btn-small" data-booking-action="edit" data-active-booking-id="'+esc(id)+'">Edit</button><button type="button" class="btn btn-danger btn-small" data-booking-action="cancel" data-active-booking-id="'+esc(id)+'">Cancel</button></div>':'')+'</div></div>';
+  return '<div class="queue-row"><div class="queue-badge">'+esc(ref)+'</div><div class="grow"><strong>'+esc(b.service_summary||'Barber visit')+'</strong><small>'+esc(statusLabel(b.status))+' · '+esc(chair?.barber||'Any available barber')+(b.status==='waiting'?'<br>'+esc(bookingWait({id,status:b.status})):'' )+'</small></div><div class="account-booking-actions">'+amount+(canManage?'<div class="account-actions"><button type="button" class="btn btn-light btn-small" data-booking-action="edit" data-active-booking-id="'+esc(id)+'">Edit</button><button type="button" class="btn btn-danger btn-small" data-booking-action="cancel" data-active-booking-id="'+esc(id)+'">Cancel</button></div>':'')+'</div></div>';
  }).join('');
  return '<section class="panel active-bookings-panel" id="yourActiveBookings" aria-labelledby="yourActiveBookingsTitle"><div class="section-title" style="margin-top:0"><div><h3 id="yourActiveBookingsTitle" tabindex="-1">Your active bookings</h3><p>Check your booking status or make changes before service begins.</p></div></div><div class="queue-list">'+(rows||(reminder?'<div class="queue-row"><div class="grow"><strong>Booking saved on this device</strong><small>Sign in with the account you booked with to manage it.</small></div><button type="button" class="btn btn-dark btn-small" id="loadSignedOutBooking">Sign in to view</button></div>':'<div class="empty">You have no active bookings.</div>'))+'</div></section>'+promo;
 }
@@ -357,17 +410,18 @@ function customerView(){
  const notice=frontPrefs.notice?'<aside class="studio-notice" aria-label="Shop notice"><strong>Shop notice</strong><p>'+esc(frontPrefs.notice)+'</p></aside>':'';
  const serviceCards=services.map(s=>'<article class="studio-service"><div class="studio-service-top"><span class="studio-icon">'+studioIcon.scissors+'</span><strong>'+money(s.price)+'</strong></div><h4>'+esc(s.name)+'</h4><p>'+studioIcon.clock+' '+esc(s.minutes)+' min</p><button type="button" class="btn studio-small" data-front-service="'+esc(s.id)+'" '+(!enabled||hasBooking?'disabled':'')+'>'+(!enabled?'Bookings closed':hasBooking?'Visit already booked':'Select service')+studioIcon.chevron+'</button></article>').join('');
  const directory=frontPrefs.show_services?'<section class="studio-section" id="studioServices" aria-labelledby="studioServiceTitle"><div class="studio-section-head"><div><div class="studio-kicker">THE SERVICE MENU</div><h3 id="studioServiceTitle">Services &amp; prices</h3></div>'+(services.length?'<span>'+services.length+' '+(services.length===1?'service':'services')+'</span>':'')+'</div><div class="studio-service-grid">'+(serviceCards||'<p class="studio-empty">'+(synced?'No services are listed right now.':'Loading services…')+'</p>')+'</div></section>':'';
+ const queueWait=currentCustomerWait();
  const chairRows=(frontChairFilter==='mine'&&myChair?[myChair]:frontChairFilter==='available'?available:chairs).map(c=>{
   const next=assignedNext(c),current=currentFor(c);
-  const label=c.shift==='on_break'?'Barber on break':c.status==='unavailable'?'Unavailable':current||c.status==='busy'?'Serving':next?'Next up':'Available';
+  const label=c.shift==='on_break'?'Barber on break':c.shift==='off_shift'?'Barber off shift':c.status==='unavailable'?'Chair paused':current||c.status==='busy'?'Serving':next?'Next up':'Available';
   const line=wait.filter(b=>!b.chairId||b.chairId===c.id);
   const tickets=line.map(b=>'<li class="'+(b.chairId?'chair-only':'shared')+'"><strong>'+esc(ticket(b))+'</strong><small>'+(b.chairId?'Chair '+esc(c.number)+' only':'Any chair')+'</small></li>').join('');
   const onChair=current?'Now serving '+esc(ticket(current)):next?.status==='called'?'Called '+esc(ticket(next)):'';
-  return '<article class="studio-chair-entry"><div class="studio-row"><span class="studio-icon studio-chair-icon">'+frontChair+'</span><div class="studio-row-label"><strong>Chair '+esc(c.number)+'</strong><small>'+esc(c.barber)+'</small></div><span class="studio-chair-state '+(label==='Available'?'ready':(label==='Unavailable'||label==='Barber on break')?'off':'busy')+'">'+label+'</span>'+(enabled&&!hasBooking&&c.status!=='unavailable'?'<button type="button" data-front-chair="'+esc(c.id)+'" class="btn studio-small studio-choose" aria-label="Choose '+esc(c.barber)+' at chair '+esc(c.number)+'">Choose '+studioIcon.chevron+'</button>':'')+'</div>'+(onChair?'<p class="studio-chair-current">'+onChair+'</p>':'')+'<div class="studio-chair-line"><span>Waiting for this chair</span>'+(tickets?'<ul class="studio-seat-tickets">'+tickets+'</ul>':'<small>No one waiting</small>')+'</div></article>';
+  return '<article class="studio-chair-entry"><div class="studio-row"><span class="studio-icon studio-chair-icon">'+frontChair+'</span><div class="studio-row-label"><strong>Chair '+esc(c.number)+'</strong><small>'+esc(c.barber)+'</small></div><span class="studio-chair-state '+(label==='Available'?'ready':(['Chair paused','Barber on break','Barber off shift'].includes(label))?'off':'busy')+'">'+label+'</span>'+(enabled&&!hasBooking&&c.status!=='unavailable'?'<button type="button" data-front-chair="'+esc(c.id)+'" class="btn studio-small studio-choose" aria-label="Choose '+esc(c.barber)+' at chair '+esc(c.number)+'">Choose '+studioIcon.chevron+'</button>':'')+'</div>'+(onChair?'<p class="studio-chair-current">'+onChair+'</p>':'')+'<div class="studio-chair-line"><span>Waiting for this chair</span>'+(tickets?'<ul class="studio-seat-tickets">'+tickets+'</ul>':'<small>No one waiting</small>')+'</div></article>';
  }).join('');
  const waitingRows=wait.map(b=>{
   const chair=state.chairs.find(c=>c.id===b.chairId);
-  return '<div class="studio-row"><span class="studio-reference">'+esc(ticket(b))+'</span><div class="studio-row-label"><strong>'+esc(chair?.barber||'Any available barber')+'</strong></div><span class="studio-wait">'+(chair&&chair.status!=='unavailable'?esc(mins(estimate(b)))+' est.':'Waiting')+'</span></div>';
+  return '<div class="studio-row"><span class="studio-reference">'+esc(ticket(b))+'</span><div class="studio-row-label"><strong>'+esc(chair?.barber||'Any available barber')+'</strong></div><span class="studio-wait">'+esc(queueWait(b))+'</span></div>';
  }).join('');
  const queuePane=frontPrefs.show_queue?'<section class="studio-section" id="studioQueue" aria-labelledby="studioQueueTitle"><div class="studio-section-head"><div><div class="studio-kicker">SHOP FLOOR</div><h3 id="studioQueueTitle">Live chairs</h3></div>'+(synced&&!cloudError?'<span class="studio-live"><i></i> Live</span>':'')+'</div><div class="studio-filter" aria-label="Filter chairs"><button type="button" data-front-chair-filter="all" aria-pressed="'+(frontChairFilter==='all')+'">All chairs</button>'+(myChair?'<button type="button" data-front-chair-filter="mine" aria-pressed="'+(frontChairFilter==='mine')+'">My chair</button>':'<button type="button" data-front-chair-filter="available" aria-pressed="'+(frontChairFilter==='available')+'">Available now</button>')+'</div><div class="studio-rows">'+(chairRows||'<p class="studio-empty">'+(synced?(frontChairFilter==='available'?'No chairs free at the moment.':'No chairs are listed right now.'):'Loading chair availability…')+'</p>')+'</div>'+(frontChairFilter==='mine'?'':studioSummary('bzFrontQueue','<summary><span>Full queue <small>'+wait.length+' waiting</small></span>'+frontArrow+'</summary><div class="studio-rows">'+(waitingRows||'<p class="studio-empty">The waiting queue is clear.</p>')+'</div>'))+'</section>':'';
  const lookupFields='<div class="form-grid"><div class="field"><label for="lookupTicket">Booking number</label><input id="lookupTicket" placeholder="e.g. B004" autocomplete="off"></div><input id="lookupPhone" type="hidden" value=""></div><button class="btn btn-dark" id="lookupBtn" style="width:100%">Load my booking</button><div id="lookupResult"></div>';
@@ -404,7 +458,7 @@ async function lookup(recovered,access=null){
  const b={id:row.appointment_id,number:row.ticket_number,name:row.customer_name,phone:row.customer_phone,chairId:row.chair_id,services:row.service_ids||[],status:row.status==='no_show'?'noshow':row.status,totalPrice:Number(row.total_price_pence||0)/100,createdAt:Date.parse(row.created_at)||Date.now(),calledAt:row.called_at?Date.parse(row.called_at):null,startedAt:row.started_at?Date.parse(row.started_at):null};
  const bTicket=ticket(b),serviceHtml=b.services.map(id=>service(id)).filter(Boolean).map(s=>'<div class="service"><div><strong>'+esc(s.name)+'</strong><small>'+s.minutes+' min</small></div><b>'+money(s.price)+'</b></div>').join('');
  const chair=state.chairs.find(c=>c.id===b.chairId);
- root.innerHTML='<div class="ticket" style="margin-top:14px"><small>Your booking number</small><div class="ticket-num">'+bTicket+'</div><h3>'+esc(b.name||'Your booking')+'</h3>'+badge(b.status)+'<div class="line"></div><div class="service-list">'+serviceHtml+'</div><div style="display:flex;justify-content:space-between;margin-top:12px"><span class="muted">Total</span><strong>'+money(b.totalPrice)+'</strong></div><div style="display:flex;justify-content:space-between;margin-top:9px"><span class="muted">Barber</span><strong>'+esc(chair?.barber||'Any available barber')+'</strong></div><div style="display:flex;justify-content:space-between;margin-top:9px"><span class="muted">Estimated wait</span><strong>'+(['completed','cancelled','noshow'].includes(b.status)?'—':b.status==='serving'?'Being served':mins(estimate(b)))+'</strong></div><p class="muted" style="font-size:12px">Wait times are estimates and update as the queue changes.</p>'+(['waiting','called'].includes(b.status)?'<div style="display:flex;gap:8px"><button class="btn btn-dark" id="editMyBooking" style="flex:1">Edit booking</button><button class="btn btn-danger" id="cancelMyBooking" style="flex:1">Cancel booking</button></div>':'')+'</div>';
+ root.innerHTML='<div class="ticket" style="margin-top:14px"><small>Your booking number</small><div class="ticket-num">'+bTicket+'</div><h3>'+esc(b.name||'Your booking')+'</h3>'+badge(b.status)+'<div class="line"></div><div class="service-list">'+serviceHtml+'</div><div style="display:flex;justify-content:space-between;margin-top:12px"><span class="muted">Total</span><strong>'+money(b.totalPrice)+'</strong></div><div style="display:flex;justify-content:space-between;margin-top:9px"><span class="muted">Barber</span><strong>'+esc(chair?.barber||'Any available barber')+'</strong></div><div style="display:flex;justify-content:space-between;margin-top:9px"><span class="muted">Estimated wait</span><strong>'+esc(currentCustomerWait()(b))+'</strong></div><p class="muted" style="font-size:12px">Wait times are estimates and update as the queue changes.</p>'+(['waiting','called'].includes(b.status)?'<div style="display:flex;gap:8px"><button class="btn btn-dark" id="editMyBooking" style="flex:1">Edit booking</button><button class="btn btn-danger" id="cancelMyBooking" style="flex:1">Cancel booking</button></div>':'')+'</div>';
  }catch(error){console.error('Booking lookup error:',error);root.innerHTML='<p class="muted">Unable to load your booking. Please check your connection and try again.</p>'}
 }
 function resolveCustomerAction(run){
