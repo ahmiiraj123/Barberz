@@ -3,7 +3,7 @@
 const pref="bz-push-pref",dataKey="bz-push-bookings";
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
-const installed=navigator.standalone===true||matchMedia("(display-mode: standalone)").matches;
+const installed=navigator.standalone===true||matchMedia("(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)").matches;
 const available="Notification" in window&&"serviceWorker" in navigator&&"PushManager" in window;
 function get(k){try{return localStorage.getItem(k)}catch{return null}}
 function put(k,v){try{localStorage.setItem(k,v)}catch{}}
@@ -18,6 +18,7 @@ async function ready(reg){
  try{return await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Notifications did not start. Try again.")),8000)})]);}finally{clearTimeout(timer)}
 }
 async function device(db,manual){
+ if(!installed){if(manual)throw Error("Install and open the Barberz web app to enable notifications.");return null;}
  if(manual&&Notification.permission==="default"){
   if(await Notification.requestPermission()!=="granted")throw Error("Permission was not granted. You can change it in your browser settings.");
  }
@@ -32,7 +33,7 @@ async function device(db,manual){
 }
 let registeredUser=null,registrationWork=null,registerAt=0,signingOutAccount=false;
 async function registerAccount(db,user,sub=null,force=false){
- if(!user||!available||(ios&&!installed)||Notification.permission!=="granted"||get(pref)!=="on"||signingOutAccount)return false;
+ if(!user||!available||(!installed)||Notification.permission!=="granted"||get(pref)!=="on"||signingOutAccount)return false;
  if(!force&&registeredUser===user)return true;
  if(registrationWork){await registrationWork.catch(()=>{});if(!force&&registeredUser===user)return true;}
  if(signingOutAccount)return false;
@@ -82,7 +83,7 @@ function control(db,ctx,open=false){
  shownContext={db,ctx};
  const box=document.getElementById("bzPushControls"),button=document.getElementById("bzPushButton"),notice=document.getElementById("bzPushNotice"),dialog=document.getElementById("bzPushDialog"),accept=document.getElementById("bzPushAccept"),detail=document.getElementById("bzPushDetail");
  if(!box||!button||!notice||!dialog||!accept)return;
- const ticket="B"+String(ctx.ticket).padStart(3,"0"),needsInstall=ios&&!installed;
+ const ticket="B"+String(ctx.ticket).padStart(3,"0"),needsInstall=!installed;
  if(ctx.user&&registeredUser===ctx.user&&get(pref)==="on")ctx.on=true;
  const clip=document.getElementById("bzPushInstallClip"),title=document.getElementById("bzPushTitle"),intro=document.getElementById("bzPushIntro");
  const close=dialog.querySelector('form[method="dialog"] button');
@@ -90,20 +91,20 @@ function control(db,ctx,open=false){
  function showDialog(guide){
   if(!dialog.showModal)return;
   showingGuide=guide;
-  if(title)title.textContent=guide?"Add Barberz to Home Screen":"Get booking updates";
+  if(title)title.textContent=guide?(ios?"Add Barberz to Home Screen":"Install Barberz"):"Get booking updates";
   if(intro)intro.textContent=guide?"Open Barberz from its Home Screen icon. Guest bookings may not carry over to the installed app.":"Get live updates about your booking, including when it is your turn.";
   if(close)close.textContent=guide?"Done":"Not now";
-  detail.textContent=guide?"In your browser, tap Share, choose Add to Home Screen, then tap Add.":"";
+  detail.textContent=guide?(ios?"In your browser, tap Share, choose Add to Home Screen, then tap Add.":"Use Install Barberz or your browser’s Install menu, then open the installed app."):"";
   if(clip){
-   clip.hidden=!guide;
-   if(guide){
+   clip.hidden=!guide||!ios;
+   if(guide&&ios){
     if(!clip.getAttribute("src"))clip.src="iphone-setup-guide-v2.mp4";
     clip.currentTime=0;
    }else clip.pause();
   }
   sync();
   if(!dialog.open)dialog.showModal();
-  if(guide&&clip)void clip.play().catch(()=>{});
+  if(guide&&clip&&ios)void clip.play().catch(()=>{});
  }
  dialog.onclose=()=>{if(clip)clip.pause();showingGuide=false;sync();};
  const iosHelp="Tap Enable notifications to see how to set up booking alerts on iPhone or iPad.";
@@ -133,26 +134,26 @@ function control(db,ctx,open=false){
     }
     ctx.on=false;remember(ctx);put(pref,"off");say("Updates are off for this booking and won’t start automatically for future bookings.");
    }else{
-    await subscribe(db,ctx,true);put(pref,"on");if(ctx.user){if(!await registerAccount(db,ctx.user,null,true))throw Error("Booking updates are on, but account-wide alerts could not be set up. Try again from Permissions.");}if(dialog.open)dialog.close();say("Updates are on for this booking and future bookings made on this device.");
+    await subscribe(db,ctx,true);put(pref,"on");if(ctx.user){if(!await registerAccount(db,ctx.user,null,true))throw Error("Booking updates are on, but account-wide alerts could not be set up. Try enabling alerts from your booking.");}if(dialog.open)dialog.close();say("Updates are on for this booking and future bookings made on this device.");
    }
   }catch(e){say(e.message||"Could not change notifications.");}
   finally{busy=false;sync()}
  }
  box.hidden=false;accept.onclick=button.onclick=()=>void toggle();
- if(ios&&!installed)say(iosHelp);else if(!available)say("This browser doesn't support background notifications.");
+ if(!installed)say(ios?iosHelp:"Install and open Barberz to enable booking alerts.");else if(!available)say("This browser doesn't support background notifications.");
  else if(Notification.permission==="denied"){ctx.on=false;say("Notifications are blocked in your browser settings.");}
  else say(ctx.on?"Updates are on for this booking.":"");
  sync();
- const prompt=()=>{if(open&&!ctx.on&&!dialog.open&&(available||needsInstall))showDialog(false)};
- if(open&&available&&!(ios&&!installed)&&Notification.permission==="granted"&&get(pref)==="on"){
+ const prompt=()=>{if(open&&!ctx.on&&!dialog.open&&(available&&!needsInstall))showDialog(false)};
+ if(open&&available&&!(!installed)&&Notification.permission==="granted"&&get(pref)==="on"){
   busy=true;sync();
   void subscribe(db,ctx,false).then(ok=>say(ok?"Updates are on for this booking.":"Tap Enable notifications to reconnect this device.")).catch(e=>say(e.message)).finally(()=>{busy=false;sync();prompt()});
  } else if(get(pref)!=="off"&&(needsInstall||!available||Notification.permission!=="denied")) prompt();
 }
 let recent=null,activeKey=null,shownContext=null;
-function info(){return {needsInstall:ios&&!installed,available,permission:available?Notification.permission:"unsupported",enabled:get(pref)==="on"}}
+function info(){return {needsInstall:!installed,available,permission:available?Notification.permission:"unsupported",enabled:get(pref)==="on"}}
 async function enableDevice(){
- if(ios&&!installed)throw Error("Add Barberz to your Home Screen, then open it from there.");
+ if(!installed)throw Error("Add Barberz to your Home Screen, then open it from there.");
  if(!available)throw Error("This browser does not support booking notifications.");
  const sub=await device(permissionClient,true);
  if(!sub)throw Error("Could not start notifications.");
