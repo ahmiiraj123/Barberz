@@ -13,3 +13,11 @@ self.addEventListener("notificationclick",event=>{
  event.notification.close();const url=safe(event.notification.data?.url);
  event.waitUntil((async()=>{const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});const open=windows.find(x=>x.url===url);return open?await open.focus():await self.clients.openWindow(url)})());
 });
+
+// Install eligibility on older Chrome versions; keep bookings network-only.
+const customerPages = new Set(["", "index.html", "profile.html", "walk-in.html"].map(path => new URL(path, scope).pathname));
+self.addEventListener("fetch", event => {
+  if (event.request.method !== "GET" || event.request.mode !== "navigate") return;
+  const url = new URL(event.request.url);
+  if (url.origin === scope.origin && customerPages.has(url.pathname)) event.respondWith(fetch(event.request));
+});
