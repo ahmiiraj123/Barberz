@@ -115,6 +115,7 @@ async function getDetail(booking,proof){
  if(r.error)throw r.error;
  return r.data?.[0]||null;
 }
+let walkInBreakPicker=null;
 async function showServices(){
  if((!draft&&!canChoose())||$("serviceDialog").open)return;
  const run=++serviceRevision,id=record?.appointment_id||null;
@@ -126,19 +127,16 @@ async function showServices(){
  try{
   const sid=await shop();
   const chair=$("walkinChair");
-  chair.closest("label").hidden=!draft;
-  chair.replaceChildren(Object.assign(document.createElement("option"),{value:"",textContent:"Any available barber"}));
-  const [r,chairs]=await Promise.all([
+  chair.closest("label").hidden=!draft;$("walkInBreakChoice").hidden=true;
+  if(!walkInBreakPicker)walkInBreakPicker=window.BZBreakChoice.controls(chair,$("chairNote"),$("walkInBreakChoice"),$("walkInWaitThroughBreak"));
+  const p=draft&&viewer?.id?db.from("customer_profiles").select("preferred_staff_id,remember_barber_preference").eq("user_id",viewer.id).maybeSingle():Promise.resolve({data:null});
+  const [r,choices,person]=await Promise.all([
    db.from("services").select("id,name,price_pence,duration_minutes").eq("shop_id",sid).eq("active",true).order("created_at"),
-   draft?db.from("chairs").select("id,chair_number,barber_name,status").eq("shop_id",sid).order("chair_number"):Promise.resolve({data:[]})
+   draft?window.BZBreakChoice.list(db):Promise.resolve([]),p
   ]);
-  if(run===serviceRevision&&!chairs.error)for(const c of chairs.data||[]){
-   const label=(c.barber_name||"Barber")+" · Chair "+c.chair_number;
-   chair.append(Object.assign(document.createElement("option"),{value:c.id,textContent:label+(c.status==="unavailable"?" (unavailable)":""),disabled:c.status==="unavailable"}));
-  }
-  if(draft&&chairs.error)$("chairNote").textContent="Specific chairs are temporarily unavailable; you can still choose Any available barber.";
-  else $("chairNote").textContent="Choose any available barber, or wait for a specific chair.";
   if(run!==serviceRevision||(record?.appointment_id||null)!==id||!$("serviceDialog").open)return;
+  const keep=person.data?.remember_barber_preference,preferred=person.data?.preferred_staff_id;
+  walkInBreakPicker.fill(choices,{staff:keep?preferred:null,unavailable:!!(keep&&choices&&!choices.some(b=>b.staff_id===preferred&&window.BZBreakChoice.bookable(b)))});
   if(r.error)throw r.error;
   for(const service of r.data||[]){
    const label=document.createElement("label");
@@ -160,7 +158,7 @@ $("serviceForm").onsubmit=async e=>{
  if(servicesBusy||(!draft&&!canChoose()))return;
  const ids=new FormData(e.target).getAll("services");
  if(!ids.length){$("serviceError").textContent="Choose at least one service.";return}
- if(draft){await confirmDraft(ids,$("walkinChair").value||null);return;}
+ if(draft){await confirmDraft(ids);return;}
  const b=record,proof=useKey();
  servicesBusy=true;$("saveServices").disabled=true;$("serviceError").textContent="";
  try{
@@ -235,7 +233,7 @@ async function create(form){
  if(!n||p.replace(/\D/g,"").length<7){$("formError").textContent="Enter your name and a valid mobile number.";return}
  draft={name:n,phone:p,owner:viewer?.id||null};close("detailsDialog");await showServices();
 }
-async function confirmDraft(ids,chair){
+async function confirmDraft(ids){
  const details=draft;
  if(!details||busy)return;
  busy=true;servicesBusy=true;$("saveServices").disabled=true;$("serviceError").textContent="";
@@ -246,7 +244,8 @@ async function confirmDraft(ids,chair){
    if((session.data.session?.user?.id||null)!==details.owner){draft=null;close("serviceDialog");void load(true);return}
    if(await findOther()){draft=null;close("serviceDialog");goToActive();return}
    const current=useKey();
-   const r=await db.rpc("bz_confirm_walkin_chair",{p_checkin_key:current,p_name:details.name,p_phone:details.phone,p_services:ids,p_chair:chair});
+   const choice=await walkInBreakPicker.resolve(db);
+   const r=await db.rpc("bz_walkin_with_break_choice",{p_checkin:current,p_name:details.name,p_phone:details.phone,p_services:ids,p_chair:choice.chair,p_staff:choice.staff,p_wait:choice.wait});
    if(r.error){if(r.error.code==="PBA01"&&await findOther()){draft=null;close("serviceDialog");goToActive();return}
     throw r.error;
    }
