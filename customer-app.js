@@ -499,6 +499,20 @@ let customerRefreshTimer=null;
 function scheduleCustomerRefresh(){clearTimeout(customerRefreshTimer);customerRefreshTimer=setTimeout(()=>{if($('#modalRoot').innerHTML){scheduleCustomerRefresh();return}loadCloud()},300)}
 if(!isProfilePage)db.channel('barberz-live-customer').on('postgres_changes',{event:'*',schema:'public',table:'chairs'},scheduleCustomerRefresh).on('postgres_changes',{event:'*',schema:'public',table:'services'},scheduleCustomerRefresh).on('postgres_changes',{event:'*',schema:'public',table:'appointments'},scheduleCustomerRefresh).on('postgres_changes',{event:'*',schema:'public',table:'shops'},scheduleCustomerRefresh).subscribe();
 if(!isProfilePage){guestBooking?.listen(db,render);bindCustomerMenu();window.addEventListener('focus',()=>void refreshFrontPrefs(true));document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshFrontPrefs(true)});document.addEventListener('toggle',e=>{if(e.target.id==='bzFrontQueue')frontQueueOpen=e.target.open;if(e.target.id==='findBooking')frontLookupOpen=e.target.open;},true);window.addEventListener('storage',e=>{if(e.key===accountReminderKey||e.key===null)void loadCloud();});}
+if(!isProfilePage){
+ let checkingChairBreaks=false;
+ async function refreshChairBreaks(){
+  if(checkingChairBreaks||cloudLoading||document.hidden||$('#modalRoot')?.innerHTML||!frontPrefs.show_queue)return;
+  checkingChairBreaks=true;
+  try{
+   const current=await window.BZBreakChoice?.list(db);
+   if(!current||document.hidden||$('#modalRoot')?.innerHTML)return;
+   if(current.some(b=>{const chair=state.chairs.find(c=>c.id===b.chair_id);return chair&&chair.shift!==b.shift_state;}))scheduleCustomerRefresh();
+  }finally{checkingChairBreaks=false}
+ }
+ setInterval(()=>void refreshChairBreaks(),30000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshChairBreaks();});
+}
 const initialCustomerLoad=async()=>{await loadCloud();if(!isProfilePage&&location.hash==="#yourActiveBookings")scrollToActiveBookings();};
 (window.BarberzPageLoading?.initial(initialCustomerLoad)??initialCustomerLoad());
 })();
