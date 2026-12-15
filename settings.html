@@ -137,7 +137,10 @@
 <div class="actions"><button id="saveBranding" type="submit" class="button" disabled>Save branding</button></div>
 <p class="status" id="brandStatus" role="status" aria-live="polite"></p>
 </form></section>
-<section class="panel" id="soundPanel" hidden aria-labelledby="soundHeading"><h2 id="soundHeading">Call announcement sound</h2><p class="muted">Male uses the same built-in voice on every device, with booking numbers spoken in one take. Female uses a matching device voice when available, or the built-in female voice.</p><form id="speedForm"><span class="field" id="callVoiceLabel">Announcement voice</span><div id="callVoice" class="voice-choice" role="group" aria-labelledby="callVoiceLabel"><button type="button" data-call-voice="male" aria-pressed="false">Male</button><button type="button" data-call-voice="female" aria-pressed="false">Female</button></div><label class="field" for="soundSpeed">Speed <output id="soundSpeedValue" for="soundSpeed">100%</output></label><input id="soundSpeed" type="range" min="75" max="150" step="1" value="100"><div class="actions"><button type="button" id="testSound" class="button secondary">Test sound</button><button type="submit" id="saveSpeed" class="button">Save speed</button></div></form><p class="status" id="soundStatus" role="status" aria-live="polite"></p>
+<section class="panel" id="soundPanel" hidden aria-labelledby="soundHeading"><h2 id="soundHeading">Call announcement sound</h2>
+<div class="row"><div><strong>Shop voice announcements</strong><p class="muted" id="callAnnouncementHelp">Turn the spoken Call Next message on or off for the shop. Calling a ticket and sending its push notification still work when voice is off.</p></div>
+<button type="button" class="button secondary" id="shopCallAnnouncementSwitch" role="switch" aria-label="Shop voice announcements" aria-checked="false" aria-describedby="callAnnouncementHelp" disabled>Loading…</button></div>
+<p class="status" id="shopCallAnnouncementStatus" role="status" aria-live="polite"></p><p class="muted">Male uses the same built-in voice on every device, with booking numbers spoken in one take. Female uses a matching device voice when available, or the built-in female voice.</p><form id="speedForm"><span class="field" id="callVoiceLabel">Announcement voice</span><div id="callVoice" class="voice-choice" role="group" aria-labelledby="callVoiceLabel"><button type="button" data-call-voice="male" aria-pressed="false">Male</button><button type="button" data-call-voice="female" aria-pressed="false">Female</button></div><label class="field" for="soundSpeed">Speed <output id="soundSpeedValue" for="soundSpeed">100%</output></label><input id="soundSpeed" type="range" min="75" max="150" step="1" value="100"><div class="actions"><button type="button" id="testSound" class="button secondary">Test sound</button><button type="submit" id="saveSpeed" class="button">Save speed</button></div></form><p class="status" id="soundStatus" role="status" aria-live="polite"></p>
 <form id="announcementMessageForm"><label class="field" for="announcementMessage">Announcement message</label>
 <textarea id="announcementMessage" maxlength="160" rows="3" style="width:100%;resize:vertical" aria-describedby="announcementMessageHelp" disabled></textarea>
 <p class="muted" id="announcementMessageHelp">Insert the fields you want the announcement to say. Names will be heard by anyone in the shop if included. Test sound uses sample names. The custom voice may take longer to load the first time.</p>
@@ -278,7 +281,7 @@ async function loadSettings(){
  try{
   const session=await db.auth.getSession(),user=session.data?.session?.user;
   if(!user)return showGate('Sign in from Admin Dashboard to open shop settings.');
-  const shop=await db.from('shops').select('id,call_speed_percent,call_voice').eq('slug','barberz').single();
+  const shop=await db.from('shops').select('id,call_speed_percent,call_voice,call_announcements_enabled').eq('slug','barberz').single();
   if(shop.error||!shop.data)throw Error('shop unavailable');
   const member=await db.from('shop_members').select('role').eq('shop_id',shop.data.id).eq('user_id',user.id).maybeSingle();
   if(member.error||!member.data)return showGate('This account does not have access to shop settings.');
@@ -289,7 +292,7 @@ async function loadSettings(){
   renderChairs();el('gate').hidden=true;el('chairsPanel').hidden=false;el('loyaltyPanel').hidden=false;
   el('servicesPanel').hidden=false;void loadServices();
   el('adminShortcut').hidden=false;el('authToggle').hidden=false;el('openAddChair').hidden=!canManageStaff;
-  if(canManageStaff){window.BZPresence?.settings(db,shop.data.id,document.querySelector('main'));el('storefrontPanel').hidden=false;void loadStorefrontEditor();el('brandingPanel').hidden=false;void loadBrandEditor();el('reportsPanel').hidden=false;el('soundPanel').hidden=false;el('staffPanel').hidden=false;el('soundSpeed').value=String(shop.data.call_speed_percent||100);savedCallVoice=shop.data.call_voice==='male'?'male':'female';renderVoiceChoice();renderCallSpeed();loadAnnouncementMessage();await loadStaff();}else{el('loyaltyPanel').hidden=true;}
+  if(canManageStaff){window.BZPresence?.settings(db,shop.data.id,document.querySelector('main'));el('storefrontPanel').hidden=false;void loadStorefrontEditor();el('brandingPanel').hidden=false;void loadBrandEditor();el('reportsPanel').hidden=false;el('soundPanel').hidden=false;renderShopCallAnnouncement(shop.data.call_announcements_enabled);el('staffPanel').hidden=false;el('soundSpeed').value=String(shop.data.call_speed_percent||100);savedCallVoice=shop.data.call_voice==='male'?'male':'female';renderVoiceChoice();renderCallSpeed();loadAnnouncementMessage();await loadStaff();}else{el('loyaltyPanel').hidden=true;}
  }catch(e){showGate('Settings could not load. Refresh this page to try again.')}
 }
 let storefrontReady=false,storefrontSaving=false,storefrontGeneration=0;
@@ -484,6 +487,27 @@ el('callVoice').addEventListener('click',e=>{
 });
 el('speedForm').addEventListener('submit',e=>{
  e.preventDefault();saveAudioSetting(null,Number(el('soundSpeed').value));
+});
+const shopCallAnnouncementSwitch=el('shopCallAnnouncementSwitch');
+let shopCallAnnouncementEnabled=null,shopCallAnnouncementSaving=false;
+function renderShopCallAnnouncement(enabled=shopCallAnnouncementEnabled){
+ if(typeof enabled==='boolean')shopCallAnnouncementEnabled=enabled;
+ shopCallAnnouncementSwitch.disabled=shopCallAnnouncementEnabled===null||shopCallAnnouncementSaving;
+ shopCallAnnouncementSwitch.setAttribute('aria-checked',String(shopCallAnnouncementEnabled===true));
+ shopCallAnnouncementSwitch.textContent=shopCallAnnouncementEnabled===null?'Unavailable':shopCallAnnouncementEnabled?'On':'Off';
+}
+shopCallAnnouncementSwitch.addEventListener('click',async()=>{
+ if(!canManageStaff||!shopId||shopCallAnnouncementSwitch.disabled)return;
+ const next=!shopCallAnnouncementEnabled,status=el('shopCallAnnouncementStatus');
+ shopCallAnnouncementSaving=true;renderShopCallAnnouncement();status.textContent='Saving…';
+ try{
+  const r=await db.rpc('bz_set_call_announcements',{target_shop:shopId,enabled:next});
+  if(r.error||r.data!==next)throw r.error||Error('Unconfirmed');
+  shopCallAnnouncementEnabled=r.data;
+  try{audioSettingsChannel?.postMessage({shop:shopId});}catch{}
+  status.textContent=next?'Shop voice announcements are on.':'Shop voice announcements are off. Push notifications still work.';
+ }catch{status.textContent='Could not save. Refresh Settings before trying again.';}
+ finally{shopCallAnnouncementSaving=false;renderShopCallAnnouncement();}
 });
 let announcementReady=false,announcementSaving=false;
 function announcementMessageStatus(text){el('announcementMessageStatus').textContent=text;}
