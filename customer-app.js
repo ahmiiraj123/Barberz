@@ -161,7 +161,7 @@ const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=
 const money=n=>'£'+Number(n||0).toFixed(2).replace(/\.00$/,'');
 const mins=n=>Math.max(0,Math.round(n))+' min';
 function save(){localStorage.setItem(KEY,JSON.stringify(state));render()}
-function fromDbChair(c){return {id:c.id,number:c.chair_number,barber:c.barber_name||'No barber assigned',status:c.status||'idle'}}
+function fromDbChair(c){const shift=c.shift_state||null;const status=c.status==='busy'?'busy':shift==='on_break'||shift==='off_shift'?'unavailable':c.status||'idle';return {id:c.id,number:c.chair_number,barber:c.barber_name||'No barber assigned',status,shift}}
 function fromDbService(s){return {id:s.id,name:s.name,minutes:s.duration_minutes,price:s.price_pence/100}}
 function fromDbBooking(b,privateData){return {id:b.id,number:b.ticket_number,name:privateData?(b.customer_name||('Customer '+b.ticket_number)):('Customer '+b.ticket_number),phone:privateData?(b.customer_phone||''):'',services:b.service_ids||[],chairId:b.chair_id||null,status:b.status==='no_show'?'noshow':b.status,createdAt:Date.parse(b.created_at)||Date.now(),calledAt:b.called_at?Date.parse(b.called_at):null,startedAt:b.started_at?Date.parse(b.started_at):null,completedAt:b.completed_at?Date.parse(b.completed_at):null,totalPrice:privateData&&Number.isFinite(b.total_price_pence)?b.total_price_pence/100:undefined,loyaltyRewardType:b.loyalty_reward_type||null,loyaltyRewardLabel:b.loyalty_reward_label||'',loyaltyDiscountPence:Number(b.loyalty_discount_pence||0),loyaltyPointsClaimed:Number(b.loyalty_points_claimed||0)}}
 async function fetchGuestSnapshot(){
@@ -169,14 +169,16 @@ async function fetchGuestSnapshot(){
  catch(e){console.warn('Storefront bundle unavailable');}
  const shop=await db.from('shops').select('id,name,bookings_open').eq('slug','barberz').single();if(shop.error)throw shop.error;
  const sid=shop.data.id;
- const [chairs,services,loyalty,queue]=await Promise.all([
+ const [chairs,services,loyalty,queue,barbers]=await Promise.all([
   db.from('chairs').select('id,chair_number,barber_name,status').eq('shop_id',sid).order('chair_number'),
   db.from('services').select('id,name,price_pence,duration_minutes').eq('shop_id',sid).eq('active',true).order('created_at'),
   db.from('loyalty_settings').select('enabled,reward_type,points_required,discount_percent').eq('shop_id',sid).maybeSingle(),
-  db.from('public_queue').select('*').eq('shop_id',sid).order('ticket_number')
+  db.from('public_queue').select('*').eq('shop_id',sid).order('ticket_number'),
+  window.BZBreakChoice?.list(db)||Promise.resolve(null)
  ]);
  for(const r of [chairs,services,loyalty,queue])if(r.error)throw r.error;
- return {shop:shop.data,chairs:chairs.data,services:services.data,loyalty:loyalty.data,queue:queue.data};
+ const phases=new Map((barbers||[]).map(b=>[b.chair_id,b.shift_state]));
+ return {shop:shop.data,chairs:(chairs.data||[]).map(c=>({...c,shift_state:phases.get(c.id)})),services:services.data,loyalty:loyalty.data,queue:queue.data};
 }
 let profileBarbers=null;
 function barberAvailability(choices,preferred,remember){
@@ -352,11 +354,11 @@ function customerView(){
  const directory=frontPrefs.show_services?'<section class="studio-section" id="studioServices" aria-labelledby="studioServiceTitle"><div class="studio-section-head"><div><div class="studio-kicker">THE SERVICE MENU</div><h3 id="studioServiceTitle">Services &amp; prices</h3></div>'+(services.length?'<span>'+services.length+' '+(services.length===1?'service':'services')+'</span>':'')+'</div><div class="studio-service-grid">'+(serviceCards||'<p class="studio-empty">'+(synced?'No services are listed right now.':'Loading services…')+'</p>')+'</div></section>':'';
  const chairRows=(frontChairFilter==='mine'&&myChair?[myChair]:frontChairFilter==='available'?available:chairs).map(c=>{
   const next=assignedNext(c),current=currentFor(c);
-  const label=c.status==='unavailable'?'Unavailable':current||c.status==='busy'?'Serving':next?'Next up':'Available';
+  const label=c.shift==='on_break'?'Barber on break':c.status==='unavailable'?'Unavailable':current||c.status==='busy'?'Serving':next?'Next up':'Available';
   const line=wait.filter(b=>!b.chairId||b.chairId===c.id);
   const tickets=line.map(b=>'<li class="'+(b.chairId?'chair-only':'shared')+'"><strong>'+esc(ticket(b))+'</strong><small>'+(b.chairId?'Chair '+esc(c.number)+' only':'Any chair')+'</small></li>').join('');
   const onChair=current?'Now serving '+esc(ticket(current)):next?.status==='called'?'Called '+esc(ticket(next)):'';
-  return '<article class="studio-chair-entry"><div class="studio-row"><span class="studio-icon studio-chair-icon">'+frontChair+'</span><div class="studio-row-label"><strong>Chair '+esc(c.number)+'</strong><small>'+esc(c.barber)+'</small></div><span class="studio-chair-state '+(label==='Available'?'ready':label==='Unavailable'?'off':'busy')+'">'+label+'</span>'+(enabled&&!hasBooking&&c.status!=='unavailable'?'<button type="button" data-front-chair="'+esc(c.id)+'" class="btn studio-small studio-choose" aria-label="Choose '+esc(c.barber)+' at chair '+esc(c.number)+'">Choose '+studioIcon.chevron+'</button>':'')+'</div>'+(onChair?'<p class="studio-chair-current">'+onChair+'</p>':'')+'<div class="studio-chair-line"><span>Waiting for this chair</span>'+(tickets?'<ul class="studio-seat-tickets">'+tickets+'</ul>':'<small>No one waiting</small>')+'</div></article>';
+  return '<article class="studio-chair-entry"><div class="studio-row"><span class="studio-icon studio-chair-icon">'+frontChair+'</span><div class="studio-row-label"><strong>Chair '+esc(c.number)+'</strong><small>'+esc(c.barber)+'</small></div><span class="studio-chair-state '+(label==='Available'?'ready':(label==='Unavailable'||label==='Barber on break')?'off':'busy')+'">'+label+'</span>'+(enabled&&!hasBooking&&c.status!=='unavailable'?'<button type="button" data-front-chair="'+esc(c.id)+'" class="btn studio-small studio-choose" aria-label="Choose '+esc(c.barber)+' at chair '+esc(c.number)+'">Choose '+studioIcon.chevron+'</button>':'')+'</div>'+(onChair?'<p class="studio-chair-current">'+onChair+'</p>':'')+'<div class="studio-chair-line"><span>Waiting for this chair</span>'+(tickets?'<ul class="studio-seat-tickets">'+tickets+'</ul>':'<small>No one waiting</small>')+'</div></article>';
  }).join('');
  const waitingRows=wait.map(b=>{
   const chair=state.chairs.find(c=>c.id===b.chairId);
