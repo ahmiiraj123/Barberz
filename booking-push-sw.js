@@ -19,5 +19,8 @@ const customerPages = new Set(["", "index.html", "profile.html", "walk-in.html"]
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET" || event.request.mode !== "navigate") return;
   const url = new URL(event.request.url);
-  if (url.origin === scope.origin && customerPages.has(url.pathname)) event.respondWith(fetch(event.request));
+  if (url.origin === scope.origin && customerPages.has(url.pathname)) event.respondWith(fetch(event.request,{cache:'no-store'}));
 });
+
+self.addEventListener('install',()=>self.skipWaiting());
+self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
