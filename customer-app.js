@@ -5,8 +5,8 @@ window.addEventListener("DOMContentLoaded",()=>{
 const KEY='barberz-cloud-v2';
 const SUPABASE_URL='https://rbaavcndlqzlykjpvgut.supabase.co';
 const SUPABASE_KEY='sb_publishable_SeUI225CxxQmNl_rxq0U6g_zv2kg3df';
-function customerAuthDeadline(p,ms=12000){let timer;return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Sign-in timed out. Check your connection and try again.')),ms);})]).finally(()=>clearTimeout(timer));}
-async async function customerFetch(input,init={}){
+function customerAuthDeadline(p,ms=12000){let timer;return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Connection timed out. Check your connection and try again.')),ms);})]).finally(()=>clearTimeout(timer));}
+async function customerFetch(input,init={}){
  const c=new AbortController(),upstream=init.signal||input?.signal,stop=()=>c.abort();
  if(upstream?.aborted)stop();else upstream?.addEventListener('abort',stop,{once:true});
  const timer=setTimeout(stop,9000);
@@ -165,7 +165,7 @@ function fromDbChair(c){const shift=c.shift_state||null;const status=c.status===
 function fromDbService(s){return {id:s.id,name:s.name,minutes:s.duration_minutes,price:s.price_pence/100}}
 function fromDbBooking(b,privateData){return {id:b.id,number:b.ticket_number,name:privateData?(b.customer_name||('Customer '+b.ticket_number)):('Customer '+b.ticket_number),phone:privateData?(b.customer_phone||''):'',services:b.service_ids||[],chairId:b.chair_id||null,status:b.status==='no_show'?'noshow':b.status,createdAt:Date.parse(b.created_at)||Date.now(),calledAt:b.called_at?Date.parse(b.called_at):null,startedAt:b.started_at?Date.parse(b.started_at):null,completedAt:b.completed_at?Date.parse(b.completed_at):null,totalPrice:privateData&&Number.isFinite(b.total_price_pence)?b.total_price_pence/100:undefined,loyaltyRewardType:b.loyalty_reward_type||null,loyaltyRewardLabel:b.loyalty_reward_label||'',loyaltyDiscountPence:Number(b.loyalty_discount_pence||0),loyaltyPointsClaimed:Number(b.loyalty_points_claimed||0)}}
 async function fetchGuestSnapshot(){
- try{const r=await db.rpc('barberz_storefront_bootstrap');if(!r.error&&r.data?.shop?.id)return r.data;}
+ try{const r=await db.rpc('barberz_storefront_bootstrap');if(!r.error&&r.data?.shop?.id&&Array.isArray(r.data.queue))return r.data;}
  catch(e){console.warn('Storefront bundle unavailable');}
  const shop=await db.from('shops').select('id,name,bookings_open').eq('slug','barberz').single();if(shop.error)throw shop.error;
  const sid=shop.data.id;
