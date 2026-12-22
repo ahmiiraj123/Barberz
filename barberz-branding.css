@@ -121,3 +121,29 @@ html:root,html:root body,html:root body:is(.bz-studio-home,.bz-front-selected,.b
 html:root body :is(main,.shell,.page,.wrap,.studio-home,.workspace,.stats-shell,.history-shell,.frame){background:none!important;background-image:none!important}
 html:root::before,html:root::after,html:root body::before,html:root body::after,html:root body :is(main,.shell,.page,.wrap,.studio-home,.workspace,.stats-shell,.history-shell,.frame)::before,html:root body :is(main,.shell,.page,.wrap,.studio-home,.workspace,.stats-shell,.history-shell,.frame)::after{background:none!important;content:none!important;display:none!important}
 }
+
+/* Round 6: accessible controls and loading states. */
+@media screen{
+html body :is(.walk-service-option,.check-service){background:#14213d!important;color:#f4f7ff!important;border:1px solid #405784!important;border-radius:12px}
+html body :is(.walk-service-option,.check-service) :is(strong,b,small){color:#e4edff!important}
+html body :is(.walk-service-option,.check-service):has(input:checked){background:#233b66!important;border:2px solid #78eaff!important;box-shadow:inset 4px 0 #78eaff}
+html body :is(.walk-service-option,.check-service) input[type=checkbox]{appearance:auto!important;accent-color:#64dfff!important;color-scheme:light;width:20px!important;height:20px!important;flex:none}
+html body .studio-filter button[aria-pressed=true]{background:#294778!important;color:#fff!important;border:2px solid #78eaff!important;font-weight:850;text-decoration:underline;text-underline-offset:4px}
+html body :is(.history-main,.stats-main) :is(h1,h2,h3,.intro,.muted),html body :is(.history-back,.stats-back,.barberz-settings-back){color:#e4edff!important}
+html body .settings-intro{background:#14213d!important;color:#fff!important;border:1px solid #405784}
+html body .settings-intro :is(.eyebrow,.settings-lede,.settings-intro-mark),html body .settings-layout .panel h2{color:#dceaff!important}
+html body .settings-layout :is(#settingsServiceForm,#staffForm,#announcementMessageForm){background:#14213d!important;color:#f4f7ff!important}
+html body :is(.sheet,.ticket,.reward,.intro) :is(h1,h2,p,small,label,.overline){color:#dceaff!important}
+html body :is(.sheet,.ticket,.reward){background:#14213d!important;color:#f4f7ff!important}
+html body :is(.history-btn,.stats-main .btn,.walk-chair-choice select){background:#243858!important;color:#fff!important;border-color:#405784!important}
+html body :is(#formError,#serviceError,#bookingError,.bz-load-error){color:#ffb8c5!important}
+html body .bz-load-error{padding:12px;border:1px solid #a85b77;border-radius:12px;background:#342338}
+html body .bz-load-error[hidden]{display:none!important}
+html body .bz-skeleton{padding:16px;background:#14213d;border:1px solid #405784;border-radius:14px;color:#e4edff}
+html body .bz-skeleton i{display:block;height:14px;margin:12px 0;border-radius:8px;background:linear-gradient(90deg,#233654,#405784,#233654);background-size:200% 100%;animation:sqShimmer 1.5s infinite}
+html body .bz-spinner,html body .ticket[aria-busy=true] #badge::before{display:inline-block;content:"";width:18px;height:18px;border:2px solid #405784;border-top-color:#78eaff;border-radius:50%;vertical-align:middle;margin-right:8px;animation:bzSpin .8s linear infinite}
+@keyframes bzSpin{to{transform:rotate(360deg)}}
+html body #studioServices{scroll-margin-top:90px}
+@media(max-width:600px){html body .bz-home-menu-panel{width:max-content!important;min-width:0!important;max-width:calc(100vw - 30px)!important}}
+@media(prefers-reduced-motion:reduce){html body .bz-spinner,html body .bz-skeleton i,html body .ticket[aria-busy=true] #badge::before{animation:none!important}}
+}
