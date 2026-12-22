@@ -102,3 +102,15 @@ html body .studio-hero h2{color:#fff!important}
 html body .studio-hero p{color:#c4d5ef!important}
 html body .stat dt{color:#b5c7e3!important}
 }
+
+/* Round 4: contain graphics; preserve functional QR codes and controls. */
+@media screen {
+html body :is(.orb,.glow,.blob,.hero-graphic,.decorative-svg,.decorative-orb,.decorative-glow,.background-orb,.background-glow,.ambient-glow,svg[data-decorative="true"]){display:none!important}
+html body svg:not(:is(button *,a *,nav *,[role="button"] *, .logo *, .barberz-staff-logo *, .brand-preview *, [id*="qr" i] *, [class*="qr-code" i] *)){max-width:48px!important;max-height:48px!important}
+html body .barberz-staff-gear svg{width:20px!important;height:20px!important;max-width:20px!important;max-height:20px!important}
+html body :is(.logo,.barberz-staff-logo):not(.has-custom-brand-logo)::after{content:none!important;display:none!important}
+html body :is(.logo,.barberz-staff-logo):not(.has-custom-brand-logo){position:relative!important;overflow:hidden!important;width:44px!important;height:44px!important;max-width:44px!important;max-height:44px!important;flex:0 0 44px!important;color:#fff!important;background:linear-gradient(145deg,#164e70,#432c87)!important}
+html body #bz-page-loading{height:5px!important;max-height:5px!important;overflow:hidden!important;pointer-events:none!important}
+html body #bz-page-loading i{max-height:2px!important}
+html body .live-dot{width:7px!important;height:7px!important;max-width:7px!important;max-height:7px!important}
+}
