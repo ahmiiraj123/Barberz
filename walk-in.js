@@ -2,7 +2,8 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const root="https://rbaavcndlqzlykjpvgut.supabase.co", anon="sb_publishable_SeUI225CxxQmNl_rxq0U6g_zv2kg3df";
-if(!window.supabase){$("badge").textContent="Connection unavailable";$("description").textContent="Reload this page or ask a member of staff to check you in.";return}
+if(!window.supabase){$("retry").hidden=false;$("retry").onclick=()=>location.reload();$("badge").textContent="Connection unavailable";$("description").textContent="Reload this page or ask a member of staff to check you in.";return}
+function deadline(p,ms=12000){let timer;return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Connection timed out. Please retry.")),ms)})]).finally(()=>clearTimeout(timer))}
 const db=window.supabase.createClient(root,anon);
 window.BZBookingPush?.setPermissionClient(db);
 const sessionKey="bz-walkin-key-v1", doneKey="bz-walkin-submitted-v1", intentKey="bz-walkin-link-v1";
@@ -179,21 +180,23 @@ $("serviceDialog").addEventListener("close",()=>{serviceRevision++;if(pushAfterS
 
 async function load(initial=false){
  const run=++revision, requestKey=useKey();
+ if(!record){ready=false;failure=false;paint();$("description").textContent="Checking your ticket…";}
+ $("ticketLabel").closest(".ticket").setAttribute("aria-busy","true");
  try{
-  const s=await db.auth.getSession();if(s.error)throw s.error;
+  const s=await deadline(db.auth.getSession());if(s.error)throw s.error;
   if(run!==revision)return;
   viewer=s.data.session?.user||null;
   window.BZBookingPush?.arrangeAccount(db,viewer?.id);
-  const r=await db.rpc("bz_walkin_status",{p_checkin_key:requestKey});
+  const r=await deadline(db.rpc("bz_walkin_status",{p_checkin_key:requestKey}));
   if(r.error)throw r.error;if(run!==revision)return;
   let found=r.data||null;
-  const existing=found&&active.includes(found.status)?null:await findOther();
+  const existing=found&&active.includes(found.status)?null:await deadline(findOther());
   if(run!==revision)return;
   if(existing){draft=null;close("detailsDialog");close("serviceDialog");goToActive();return}
   if(found&&!active.includes(found.status)&&(initial||firstFlow)&&!(viewer&&!found.linked&&get(intentKey)===requestKey)){
    renewKey(requestKey);found=null;
   }
-  const detail=found&&active.includes(found.status)?await getDetail(found,requestKey):null;
+  const detail=found&&active.includes(found.status)?await deadline(getDetail(found,requestKey)):null;
   if(run!==revision)return;
   // A submitted flag is not a booking. Rotate a stale reference only after
   // successful server checks for both the QR ticket and other saved bookings.
@@ -224,7 +227,7 @@ async function load(initial=false){
   failure=true;ready=true;
   if(!record)$("description").textContent="Could not check your ticket. Try again before creating another.";
   paint();
- }
+ }finally{if(run===revision)$("ticketLabel").closest(".ticket").setAttribute("aria-busy","false");}
 }
 async function create(form){
  if(busy)return;
