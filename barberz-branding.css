@@ -9,7 +9,7 @@
 
 /* Softqira premium theme — presentation only, existing booking handlers retained. */
 :root,body.bz-studio-home,body.bz-front-selected,body.bz-customer-refresh{color-scheme:dark;--bg:#070d20;--panel:#101c34;--ink:#f4f7ff;--muted:#aabbd3;--line:#293c5b;--lime:#46dff5;--green:#69e6ad;--amber:#ffd18a;--red:#ff9aa8;--shadow:0 12px 32px #02061755;--studio-paper:#070d20;--studio-ink:#f4f7ff;--studio-muted:#aabbd3;--studio-line:#293c5b;--studio-blue:#66e4ff;--studio-wash:#192b4c;--front-bg:#070d20;--front-ink:#f4f7ff;--front-line:#293c5b}
-html body{background:radial-gradient(ellipse at 95% 0%,#12365a 0,transparent 38%),radial-gradient(ellipse at 0% 65%,#24164a 0,transparent 42%),#070d20!important;color:#f4f7ff!important;min-height:100dvh;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+html body{background:none!important;color:#f4f7ff!important;min-height:100dvh;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 body :is(h1,h2,h3,h4,strong,label){color:inherit}body :is(.muted,.sub,.eyebrow,.chair-meta,.footer,small){color:#aabbd3}
 body :is(.panel,.stat,.chair,.service,.queue-row,.sidebar,.studio-section,.studio-service,.studio-chair-entry,.studio-rows,.studio-live-stat,.studio-open,.studio-nav a,.studio-filter button,.studio-small,#yourActiveBookings,#findBooking,.bz-home-menu-panel,.modal,.modal-card,.dialog,.settings-index,.brand-choice,.pf-loyalty,.pf-quick a,.barberz-staff-header,.notice,.current,.client-block,.ticket,.pill,.settings-gear,.barberz-staff-action,#bzPushDialog){background:#101c34!important;color:#f4f7ff!important;border-color:#293c5b!important;box-shadow:0 8px 24px #02061735}
 body :is(.panel,.stat,.chair,.service,.studio-section,.studio-chair-entry,.modal,.modal-card){border-radius:18px}
@@ -21,7 +21,7 @@ body input::placeholder,body textarea::placeholder{color:#91a4bf}
 body :is(button,a,input,select,textarea,summary):focus-visible{outline:3px solid #6deaff!important;outline-offset:3px}
 body :is(.logo,.barberz-staff-logo,.studio-icon,.studio-reference,.upcoming-number,.side-count){background:linear-gradient(145deg,#164e70,#432c87)!important;color:#a9f5ff!important;border-radius:12px}
 body :is(.brand h1 span,.barberz-staff-name span,.studio-quiet,.studio-disclosure>summary,.studio-service-top strong,.studio-live-stat strong,.studio-chair-current,.studio-chair-line){color:#77e8ff!important}
-body .studio-hero{background:radial-gradient(ellipse at 90% 15%,#274c83,transparent 60%),linear-gradient(135deg,#102640,#24194c)!important;border:1px solid #4868a1!important;border-radius:24px;box-shadow:0 10px 40px #3b54e22b;min-height:190px}
+body .studio-hero{background:#101c34!important;border:1px solid #4868a1!important;border-radius:24px;box-shadow:0 10px 40px #3b54e22b;min-height:190px}
 body .studio-hero h2{color:#fff!important;letter-spacing:-.055em}
 body :is(.studio-kicker,.studio-open,.studio-live){color:#a8d9ee!important}
 body :is(.status-idle,.badge:not(.busy):not(.off),.studio-chair-state.ready){background:#103b36!important;color:#80f3bd!important}
@@ -45,7 +45,7 @@ body .sq-bottom{display:none}
 /* Contact-sheet visual refinement */
 @media screen {
 :root{--sq-gradient:linear-gradient(105deg,#16d4ed,#655af2 72%,#9157f5)}
-html body{background:radial-gradient(ellipse at 100% 0%,#103c59,transparent 36%),radial-gradient(ellipse at 0% 90%,#29164e,transparent 45%),#080d29!important}
+html body{background:none!important}
 body :is(.panel,.stat,.chair,.service,.ticket,.studio-section,.studio-chair-entry,.queue-row){background:linear-gradient(145deg,#172448e8,#141a3ee8)!important;border:1px solid #354975!important;box-shadow:0 8px 24px #02051d50}
 body :is(.btn-dark,.btn-lime,.studio-primary,.dark,.lime){background:var(--sq-gradient)!important;color:white!important;border-color:#637bf1!important;text-shadow:0 1px 2px #17234d80;background-size:180% 100%!important;animation:sqShimmer 7s ease infinite}
 body :is(.logo,.barberz-staff-logo):not(.has-custom-brand-logo){background:var(--sq-gradient)!important;color:white!important;box-shadow:0 0 20px #5368ff45}
@@ -63,7 +63,7 @@ body :is(input[type=checkbox],input[type=radio]){accent-color:#41d7f5}
 /* Round 2: screen-only contrast and stacking repair. */
 @media screen{
 html{min-height:100%;background:#080d29!important}
-html body{min-height:100dvh;background:radial-gradient(ellipse at top right,#10334f 0,transparent 32rem),radial-gradient(ellipse at bottom left,#25164a 0,transparent 30rem),#080d29!important;background-attachment:fixed!important;color:#f4f7ff!important;isolation:isolate}
+html body{min-height:100dvh;background:none!important;background-attachment:fixed!important;color:#f4f7ff!important;isolation:isolate}
 body :is(.shell,.page){animation:none;transform:none}
 body :is(.modal,dialog,.sheet){background:#151e40!important;color:#f4f7ff!important;border:1px solid #405784!important;border-radius:20px;box-shadow:0 24px 70px #0009}
 body dialog::backdrop{background:#03071cbd!important;backdrop-filter:blur(5px)}
@@ -93,10 +93,10 @@ body :is(.panel,.stat,.chair,.ticket):nth-child(4){animation-delay:120ms}
 /* Round 3: remove decorative overlays, retain functional icons and print. */
 @media screen{
 html:root{background:#050816!important}
-html:root body{--bg:#070b1f;--studio-paper:#070b1f;--front-bg:#070b1f;background:radial-gradient(ellipse at 95% 0%,rgba(25,174,215,.09),transparent 30rem),radial-gradient(ellipse at 0% 100%,rgba(119,70,230,.08),transparent 28rem),#070b1f!important;background-attachment:fixed!important}
+html:root body{--bg:#070b1f;--studio-paper:#070b1f;--front-bg:#070b1f;background:none!important;background-attachment:fixed!important}
 html::before,html::after,html body::before,html body::after,html body :is(.shell,.page,.hero,.customer-hero,.studio-hero,.barberz-staff-header,.topbar,.studio-home,.workspace,.stats-shell,.history-shell,.frame,.pf-stage)::before,html body :is(.shell,.page,.hero,.customer-hero,.studio-hero,.barberz-staff-header,.topbar,.studio-home,.workspace,.stats-shell,.history-shell,.frame,.pf-stage)::after{content:none!important;display:none!important;background:none!important;box-shadow:none!important}
 html body :is(.shell,.page,.studio-home,.workspace,.stats-shell,.history-shell,.frame){background:transparent!important}
-html body :is(.studio-hero,.customer-hero,.hero,.pf-stage){background:radial-gradient(ellipse at 100% 0%,rgba(31,182,230,.16),transparent 65%),radial-gradient(ellipse at 0% 100%,rgba(130,75,240,.17),transparent 70%),rgba(13,20,48,.92)!important;border:1px solid #465b91!important;box-shadow:0 12px 35px #02061766,0 0 22px #655af21a!important;color:#f4f7ff!important}
+html body :is(.studio-hero,.customer-hero,.hero,.pf-stage){background:#101c34!important;border:1px solid #465b91!important;box-shadow:0 12px 35px #02061766,0 0 22px #655af21a!important;color:#f4f7ff!important}
 html body :is(.panel,.stat,.chair,.service,.ticket,.studio-section,.studio-chair-entry,.queue-row,.history-card,.pf-card,.card,.box){background:rgba(13,20,48,.72)!important;border-color:#354875!important;box-shadow:0 8px 24px #02061755!important;color:#f4f7ff!important}
 html body .studio-hero h2{color:#fff!important}
 html body .studio-hero p{color:#c4d5ef!important}
@@ -113,4 +113,11 @@ html body :is(.logo,.barberz-staff-logo):not(.has-custom-brand-logo){position:re
 html body #bz-page-loading{height:5px!important;max-height:5px!important;overflow:hidden!important;pointer-events:none!important}
 html body #bz-page-loading i{max-height:2px!important}
 html body .live-dot{width:7px!important;height:7px!important;max-width:7px!important;max-height:7px!important}
+}
+
+/* Round 5: flat viewport canvas, screen only. */
+@media screen {
+html:root,html:root body,html:root body:is(.bz-studio-home,.bz-front-selected,.bz-customer-refresh){background:#050816!important;background-image:none!important;--bg:#050816;--studio-paper:#050816;--front-bg:#050816}
+html:root body :is(main,.shell,.page,.wrap,.studio-home,.workspace,.stats-shell,.history-shell,.frame){background:none!important;background-image:none!important}
+html:root::before,html:root::after,html:root body::before,html:root body::after,html:root body :is(main,.shell,.page,.wrap,.studio-home,.workspace,.stats-shell,.history-shell,.frame)::before,html:root body :is(main,.shell,.page,.wrap,.studio-home,.workspace,.stats-shell,.history-shell,.frame)::after{background:none!important;content:none!important;display:none!important}
 }
