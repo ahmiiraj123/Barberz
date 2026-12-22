@@ -89,3 +89,16 @@ body :is(.panel,.stat,.chair,.ticket):nth-child(4){animation-delay:120ms}
 @media(prefers-reduced-motion:no-preference){body :is(.panel,.stat,.chair,.ticket){animation-name:sqEnter;animation-duration:.24s;animation-timing-function:ease-out;animation-fill-mode:backwards}}
 @media(prefers-reduced-motion:reduce){body *,body *::before,body *::after{animation:none!important;transition:none!important}}
 }
+
+/* Round 3: remove decorative overlays, retain functional icons and print. */
+@media screen{
+html:root{background:#050816!important}
+html:root body{--bg:#070b1f;--studio-paper:#070b1f;--front-bg:#070b1f;background:radial-gradient(ellipse at 95% 0%,rgba(25,174,215,.09),transparent 30rem),radial-gradient(ellipse at 0% 100%,rgba(119,70,230,.08),transparent 28rem),#070b1f!important;background-attachment:fixed!important}
+html::before,html::after,html body::before,html body::after,html body :is(.shell,.page,.hero,.customer-hero,.studio-hero,.barberz-staff-header,.topbar,.studio-home,.workspace,.stats-shell,.history-shell,.frame,.pf-stage)::before,html body :is(.shell,.page,.hero,.customer-hero,.studio-hero,.barberz-staff-header,.topbar,.studio-home,.workspace,.stats-shell,.history-shell,.frame,.pf-stage)::after{content:none!important;display:none!important;background:none!important;box-shadow:none!important}
+html body :is(.shell,.page,.studio-home,.workspace,.stats-shell,.history-shell,.frame){background:transparent!important}
+html body :is(.studio-hero,.customer-hero,.hero,.pf-stage){background:radial-gradient(ellipse at 100% 0%,rgba(31,182,230,.16),transparent 65%),radial-gradient(ellipse at 0% 100%,rgba(130,75,240,.17),transparent 70%),rgba(13,20,48,.92)!important;border:1px solid #465b91!important;box-shadow:0 12px 35px #02061766,0 0 22px #655af21a!important;color:#f4f7ff!important}
+html body :is(.panel,.stat,.chair,.service,.ticket,.studio-section,.studio-chair-entry,.queue-row,.history-card,.pf-card,.card,.box){background:rgba(13,20,48,.72)!important;border-color:#354875!important;box-shadow:0 8px 24px #02061755!important;color:#f4f7ff!important}
+html body .studio-hero h2{color:#fff!important}
+html body .studio-hero p{color:#c4d5ef!important}
+html body .stat dt{color:#b5c7e3!important}
+}
