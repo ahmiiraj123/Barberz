@@ -41,3 +41,21 @@ body .sq-bottom{display:none}
 @media(max-width:760px){body .shell,body .page{padding:16px}body :is(.btn,.button,.barberz-staff-action,.studio-nav a){min-height:44px}body :is(input,select,textarea){font-size:16px}body.bz-studio-home .shell{padding-bottom:calc(88px + env(safe-area-inset-bottom))}body .sq-bottom{position:fixed;display:flex;justify-content:space-around;align-items:center;gap:4px;bottom:0;left:0;right:0;z-index:8;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#0b152af5;border-top:1px solid #34496c;backdrop-filter:blur(12px)}body .sq-bottom a{display:flex;flex:1;min-height:48px;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#b7c9e4;text-decoration:none;font-size:11px;font-weight:700}body .sq-bottom a:first-child{color:#69eaff}body .sq-bottom svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}body .toast{bottom:90px}}
 @media(prefers-reduced-motion:reduce){body *,body *::before,body *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media print{html body{background:white!important;color:black!important}body .sq-bottom{display:none!important}}
+
+/* Contact-sheet visual refinement */
+@media screen {
+:root{--sq-gradient:linear-gradient(105deg,#16d4ed,#655af2 72%,#9157f5)}
+html body{background:radial-gradient(ellipse at 100% 0%,#103c59,transparent 36%),radial-gradient(ellipse at 0% 90%,#29164e,transparent 45%),#080d29!important}
+body :is(.panel,.stat,.chair,.service,.ticket,.studio-section,.studio-chair-entry,.queue-row){background:linear-gradient(145deg,#172448e8,#141a3ee8)!important;border:1px solid #354975!important;box-shadow:0 8px 24px #02051d50}
+body :is(.btn-dark,.btn-lime,.studio-primary,.dark,.lime){background:var(--sq-gradient)!important;color:white!important;border-color:#637bf1!important;text-shadow:0 1px 2px #17234d80;background-size:180% 100%!important;animation:sqShimmer 7s ease infinite}
+body :is(.logo,.barberz-staff-logo):not(.has-custom-brand-logo){background:var(--sq-gradient)!important;color:white!important;box-shadow:0 0 20px #5368ff45}
+body :is(.modal,.modal-card,dialog[open]){animation:sqEnter .25s ease-out}
+body :is(.shell,.page){animation:sqEnter .32s ease-out}
+body :is(.panel,.chair,.stat,.service,.ticket){transition:box-shadow .2s,transform .2s,border-color .2s}
+body :is(progress){accent-color:#31d7ef}
+body :is(input[type=checkbox],input[type=radio]){accent-color:#41d7f5}
+@media(hover:hover){body :is(.panel,.chair,.stat,.service,.ticket):hover{border-color:#587ac2!important;box-shadow:0 10px 28px #425bda24}body :is(.btn,.button):hover:not(:disabled){transform:translateY(-2px)}}
+@keyframes sqEnter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes sqShimmer{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@media(prefers-reduced-motion:reduce){body *,body *::before,body *::after{animation:none!important;transition:none!important}}
+}
