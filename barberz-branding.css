@@ -5,3 +5,39 @@
 .brand-choice>div:last-child{min-width:0}.brand-choice input{max-width:100%;margin:3px 0 7px;font-size:.9rem}
 .brand-preview{display:grid;place-items:center;flex:0 0 56px;aspect-ratio:1;border-radius:9px;background:#e9eddf;font-weight:800;overflow:hidden}
 .brand-preview img{width:100%;height:100%;object-fit:contain}.brand-preview-small{flex-basis:36px}
+
+
+/* Softqira premium theme — presentation only, existing booking handlers retained. */
+:root,body.bz-studio-home,body.bz-front-selected,body.bz-customer-refresh{color-scheme:dark;--bg:#070d20;--panel:#101c34;--ink:#f4f7ff;--muted:#aabbd3;--line:#293c5b;--lime:#46dff5;--green:#69e6ad;--amber:#ffd18a;--red:#ff9aa8;--shadow:0 12px 32px #02061755;--studio-paper:#070d20;--studio-ink:#f4f7ff;--studio-muted:#aabbd3;--studio-line:#293c5b;--studio-blue:#66e4ff;--studio-wash:#192b4c;--front-bg:#070d20;--front-ink:#f4f7ff;--front-line:#293c5b}
+html body{background:radial-gradient(ellipse at 95% 0%,#12365a 0,transparent 38%),radial-gradient(ellipse at 0% 65%,#24164a 0,transparent 42%),#070d20!important;color:#f4f7ff!important;min-height:100dvh;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body :is(h1,h2,h3,h4,strong,label){color:inherit}body :is(.muted,.sub,.eyebrow,.chair-meta,.footer,small){color:#aabbd3}
+body :is(.panel,.stat,.chair,.service,.queue-row,.sidebar,.studio-section,.studio-service,.studio-chair-entry,.studio-rows,.studio-live-stat,.studio-open,.studio-nav a,.studio-filter button,.studio-small,#yourActiveBookings,#findBooking,.bz-home-menu-panel,.modal,.modal-card,.dialog,.settings-index,.brand-choice,.pf-loyalty,.pf-quick a,.barberz-staff-header,.notice,.current,.client-block,.ticket,.pill,.settings-gear,.barberz-staff-action,#bzPushDialog){background:#101c34!important;color:#f4f7ff!important;border-color:#293c5b!important;box-shadow:0 8px 24px #02061735}
+body :is(.panel,.stat,.chair,.service,.studio-section,.studio-chair-entry,.modal,.modal-card){border-radius:18px}
+body :is(.btn-dark,.btn-lime,.dark,.lime,.button:not(.secondary),.studio-primary){background:linear-gradient(110deg,#43e1f5,#8c79ff)!important;color:#071125!important;border:1px solid #82d9ff!important;font-weight:800;box-shadow:0 5px 18px #477cff30}
+body :is(.btn-light,.light,.button.secondary,.nav,.nav button,.side-link,.studio-small,.studio-filter button,.settings-links a){background:#15243e!important;color:#e2edff!important;border-color:#344966!important}
+body :is(.nav button.active,.side-link.active,.studio-filter button[aria-pressed=true],.nav [aria-current]){background:#263c66!important;color:#7ceaff!important}
+body :is(input:not([type=checkbox]):not([type=radio]),select,textarea){background:#0b152a!important;color:#f4f7ff!important;border:1px solid #3a5071!important;border-radius:12px;accent-color:#64dfff}
+body input::placeholder,body textarea::placeholder{color:#91a4bf}
+body :is(button,a,input,select,textarea,summary):focus-visible{outline:3px solid #6deaff!important;outline-offset:3px}
+body :is(.logo,.barberz-staff-logo,.studio-icon,.studio-reference,.upcoming-number,.side-count){background:linear-gradient(145deg,#164e70,#432c87)!important;color:#a9f5ff!important;border-radius:12px}
+body :is(.brand h1 span,.barberz-staff-name span,.studio-quiet,.studio-disclosure>summary,.studio-service-top strong,.studio-live-stat strong,.studio-chair-current,.studio-chair-line){color:#77e8ff!important}
+body .studio-hero{background:radial-gradient(ellipse at 90% 15%,#274c83,transparent 60%),linear-gradient(135deg,#102640,#24194c)!important;border:1px solid #4868a1!important;border-radius:24px;box-shadow:0 10px 40px #3b54e22b;min-height:190px}
+body .studio-hero h2{color:#fff!important;letter-spacing:-.055em}
+body :is(.studio-kicker,.studio-open,.studio-live){color:#a8d9ee!important}
+body :is(.status-idle,.badge:not(.busy):not(.off),.studio-chair-state.ready){background:#103b36!important;color:#80f3bd!important}
+body :is(.status-busy,.badge.busy,.studio-chair-state.busy){background:#47331e!important;color:#ffd18a!important}
+body :is(.status-unavailable,.badge.off,.studio-chair-state.off){background:#29354a!important;color:#c1cde0!important}
+body :is(.status-next,.studio-seat-tickets li){background:#22365d!important;color:#a7d9ff!important}
+body :is(.btn-danger,.danger,.error){background:#422338!important;color:#ffb2bd!important;border-color:#784358!important}
+body :is(.studio-row,.side-queue-item,.upcoming,.side-queue,td,th){border-color:#293c5b!important}
+body :is(.studio-notice){background:#342b36!important;color:#ffe2b3!important;border-color:#66506a!important}
+body :is(.studio-open.is-open i,.studio-live i,.live-dot){background:#66f0c0;animation:bzPulse 2.4s ease-out infinite}
+@keyframes bzPulse{0%,100%{box-shadow:0 0 0 0 #66f0c000}50%{box-shadow:0 0 0 5px #66f0c033}}
+body :is(button,.button,.studio-nav a){transition:transform .16s ease,filter .16s ease}
+@media(hover:hover){body :is(button,.button,.studio-nav a):hover:not(:disabled){filter:brightness(1.13)}}
+body :is(button,.button):active:not(:disabled){transform:scale(.98)}
+body :is(.toast){background:#152b49!important;color:#fff!important;border:1px solid #4f86ba}
+body .sq-bottom{display:none}
+@media(max-width:760px){body .shell,body .page{padding:16px}body :is(.btn,.button,.barberz-staff-action,.studio-nav a){min-height:44px}body :is(input,select,textarea){font-size:16px}body.bz-studio-home .shell{padding-bottom:calc(88px + env(safe-area-inset-bottom))}body .sq-bottom{position:fixed;display:flex;justify-content:space-around;align-items:center;gap:4px;bottom:0;left:0;right:0;z-index:8;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:#0b152af5;border-top:1px solid #34496c;backdrop-filter:blur(12px)}body .sq-bottom a{display:flex;flex:1;min-height:48px;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#b7c9e4;text-decoration:none;font-size:11px;font-weight:700}body .sq-bottom a:first-child{color:#69eaff}body .sq-bottom svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}body .toast{bottom:90px}}
+@media(prefers-reduced-motion:reduce){body *,body *::before,body *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media print{html body{background:white!important;color:black!important}body .sq-bottom{display:none!important}}
