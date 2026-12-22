@@ -59,3 +59,33 @@ body :is(input[type=checkbox],input[type=radio]){accent-color:#41d7f5}
 @keyframes sqShimmer{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
 @media(prefers-reduced-motion:reduce){body *,body *::before,body *::after{animation:none!important;transition:none!important}}
 }
+
+/* Round 2: screen-only contrast and stacking repair. */
+@media screen{
+html{min-height:100%;background:#080d29!important}
+html body{min-height:100dvh;background:radial-gradient(ellipse at top right,#10334f 0,transparent 32rem),radial-gradient(ellipse at bottom left,#25164a 0,transparent 30rem),#080d29!important;background-attachment:fixed!important;color:#f4f7ff!important;isolation:isolate}
+body :is(.shell,.page){animation:none;transform:none}
+body :is(.modal,dialog,.sheet){background:#151e40!important;color:#f4f7ff!important;border:1px solid #405784!important;border-radius:20px;box-shadow:0 24px 70px #0009}
+body dialog::backdrop{background:#03071cbd!important;backdrop-filter:blur(5px)}
+body .modal-backdrop{background:#03071cbd!important;backdrop-filter:blur(5px);z-index:1000}
+body dialog[aria-labelledby="bzFirstVisitTitle"]{padding:22px!important}
+body dialog[aria-labelledby="bzFirstVisitTitle"] section{padding:14px;margin:12px 0;background:#1a294d;border:1px solid #405784;border-radius:12px}
+body :is(.field label,.modal label,.sheet label,.barberz-staff-caption){color:#c5d4ed!important}
+body :is(.empty,.queue-badge,.xbtn,.check-service){background:#18264a!important;color:#e8f2ff!important;border-color:#405784!important}
+body :is(.barberz-staff-header,.topbar){position:relative;z-index:2;color:#f4f7ff!important}
+body :is(.barberz-staff-header,.topbar,.shell,.page)::before,body :is(.barberz-staff-header,.topbar,.shell,.page)::after{pointer-events:none}
+body :is(.barberz-staff-logo,.logo):not(.has-custom-brand-logo){position:relative;overflow:hidden;flex-shrink:0;background:#142347!important;color:transparent!important}
+body :is(.barberz-staff-logo,.logo):not(.has-custom-brand-logo)::after{content:"";position:absolute;inset:15%;background:linear-gradient(145deg,#25e5f7 10%,#3983ed 43%,#a05cff 78%);clip-path:polygon(52% 0,100% 25%,76% 40%,52% 26%,27% 40%,76% 65%,76% 79%,48% 100%,0 75%,24% 60%,48% 74%,52% 62%,0 36%,0 25%)}
+body nav.nav[aria-label="Admin navigation"]{background:#111b38!important;border:1px solid #34496c}
+body nav.nav[aria-label="Admin navigation"] :is(a,button){background:#18264a!important;color:#cbd9ef!important}
+body nav.nav[aria-label="Admin navigation"] :is(a,button).active{background:#2a3d71!important;color:#78eaff!important}
+body :is(td,th){color:#e4edff!important;border-color:#34496c!important}
+body th{color:#aabbd3!important;background:#14213d!important}
+body :is(.btn-dark,.btn-lime,.studio-primary,.dark,.lime){background-image:linear-gradient(105deg,#07849f,#5842c9 75%,#703bd0)!important;color:#fff!important}
+body :is(.status-idle,.studio-chair-state.ready,.live-dot){animation:bzPulse 2.4s ease-out infinite}
+body :is(.panel,.stat,.chair,.ticket):nth-child(2){animation-delay:40ms}
+body :is(.panel,.stat,.chair,.ticket):nth-child(3){animation-delay:80ms}
+body :is(.panel,.stat,.chair,.ticket):nth-child(4){animation-delay:120ms}
+@media(prefers-reduced-motion:no-preference){body :is(.panel,.stat,.chair,.ticket){animation-name:sqEnter;animation-duration:.24s;animation-timing-function:ease-out;animation-fill-mode:backwards}}
+@media(prefers-reduced-motion:reduce){body *,body *::before,body *::after{animation:none!important;transition:none!important}}
+}
