@@ -68,3 +68,18 @@ Keep the first-owner setup private until you have claimed the shop. Database per
 - Staff role permissions and invitations are not yet exposed in the UI.
 - Bookings join the live queue; a full date/time appointment calendar is not implemented.
 - Waiting-time estimates can change based on actual service duration.
+
+
+## WhatsApp booking verification
+
+The customer booking modal (including rebooking from Profile) and QR walk-in check-in use `whatsapp-otp.js`. The original booking RPCs, queue, push and loyalty flows remain unchanged. If verification is unavailable, bookings continue without it.
+
+Supabase Edge Function: `whatsapp-otp` (public guest entry point, deployed with JWT verification off; the record action checks booking ownership through the existing active-booking RPC). Use the Barberz project's **Edge Functions → Secrets** to add:
+- `OPENWA_URL`
+- `OPENWA_API_KEY_BARBERZ`
+
+Use the HTTPS base URL of your Render gateway (without the API path) and the API key for the `barberz` app. Never put either secret value into frontend files, GitHub, or a query string. Pair the WhatsApp sender in OpenWA and confirm that the Barberz app has 6-digit codes, a 300-second TTL, five attempts and a 60-second resend cooldown. Health checks make no WhatsApp sends.
+
+The additive migration adds `appointments.phone_verified` with default false. The Edge Function returns a signed, phone-bound, ten-minute verification receipt only when OpenWA explicitly confirms the OTP. After normal booking creation, it checks the signed-in account or existing guest proof, compares the saved phone and updates only that booking. A failed recording request does not cancel an otherwise successful booking. The flag records verification at booking time; it is not an authorization or account-login mechanism. Since no extra rate/receipt tables or triggers were authorized, the edge limits and receipt replay checks are best-effort per warm isolate, not distributed; OpenWA independently enforces OTP expiry, cooldown, maximum attempts and single use. Existing staff privileges remain unchanged. UK reserved fictional mobile numbers are rejected before the gateway call.
+
+To run the isolated, fully mocked Edge Function tests (no network calls or WhatsApp sends): `node --test tests/whatsapp-otp.test.mjs` (Node 22+ with TypeScript stripping enabled).

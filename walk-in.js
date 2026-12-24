@@ -5,6 +5,8 @@ const root="https://rbaavcndlqzlykjpvgut.supabase.co", anon="sb_publishable_SeUI
 if(!window.supabase){$("retry").hidden=false;$("retry").onclick=()=>location.reload();$("badge").textContent="Connection unavailable";$("description").textContent="Reload this page or ask a member of staff to check you in.";return}
 function deadline(p,ms=12000){let timer;return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Connection timed out. Please retry.")),ms)})]).finally(()=>clearTimeout(timer))}
 const db=window.supabase.createClient(root,anon);
+const otpConfig={url:root,key:anon,db};
+const otp=window.BZWhatsAppOTP?.mount($("phone"),otpConfig);
 window.BZBookingPush?.setPermissionClient(db);
 const sessionKey="bz-walkin-key-v1", doneKey="bz-walkin-submitted-v1", intentKey="bz-walkin-link-v1";
 const valid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -121,6 +123,7 @@ async function showServices(){
  if((!draft&&!canChoose())||$("serviceDialog").open)return;
  const run=++serviceRevision,id=record?.appointment_id||null;
  $("serviceTicket").textContent=draft?"Check-in "+prepared()+" · Confirm services to join the shop queue.":"Booking "+ticket(record.ticket_number)+" · Add services to this ticket.";
+ const otpNote=$("otpServiceNote");otpNote.hidden=!draft;otpNote.textContent=draft?(draft.otpReceipt?"WhatsApp phone verified.":"Verification unavailable. You can continue with your booking."):"";
  $("serviceError").textContent="Loading services…";
  $("saveServices").disabled=true;
  const list=$("serviceOptions");list.replaceChildren(Object.assign(document.createElement("legend"),{textContent:"Available services"}));
@@ -216,7 +219,7 @@ async function load(initial=false){
      if(run!==revision)return;
      const n=profile.data?.full_name?.trim(),p=profile.data?.phone?.trim();
      if(!profile.error&&n&&p?.replace(/\D/g,"").length>=7){
-      firstFlow=false;draft={name:n,phone:p,owner:self};void showServices();return;
+      firstFlow=false;const available=otp?await otp.ready:false;if(run!==revision)return;if(available){$("name").value=n;$("phone").value=p;$("phone").dispatchEvent(new Event("input"));openDetails();return}draft={name:n,phone:p,owner:self,otpReceipt:null};void showServices();return;
      }
     }catch{}
    }
@@ -234,11 +237,13 @@ async function create(form){
  const n=$("name").value.trim(),p=$("phone").value.trim();
  $("formError").textContent="";
  if(!n||p.replace(/\D/g,"").length<7){$("formError").textContent="Enter your name and a valid mobile number.";return}
- draft={name:n,phone:p,owner:viewer?.id||null};close("detailsDialog");await showServices();
+ if(otp&&!otp.gate())return;
+ draft={name:n,phone:p,owner:viewer?.id||null,otpReceipt:otp?.receipt()||null,otpExpires:otp?.expires()||0};close("detailsDialog");await showServices();
 }
 async function confirmDraft(ids){
  const details=draft;
  if(!details||busy)return;
+ if(details.otpReceipt&&details.otpExpires<=Date.now()){draft=null;close("serviceDialog");openDetails();$("formError").textContent="Phone verification expired. Please verify again.";return}
  busy=true;servicesBusy=true;$("saveServices").disabled=true;$("serviceError").textContent="";
  try{
   const action=async()=>{
@@ -255,7 +260,7 @@ async function confirmDraft(ids){
    if(!r.data?.appointment_id)throw Error("Could not confirm your ticket. Try again here.");
    revision++;record=r.data;draft=null;set(doneKey,current);failure=false;
    bookingDetail={service_ids:ids,service_summary:"Services saved"};refreshHomePointers(true);
-   $("checkIn").reset();close("serviceDialog");paint();notify(true);void load(false);
+   $("checkIn").reset();close("serviceDialog");paint();notify(true);const otpRecorded=details.otpReceipt?await window.BZWhatsAppOTP.record(otpConfig,details.otpReceipt,r.data.appointment_id,r.data.linked?null:current):false;const note=$("otpRecordNote");note.hidden=!details.otpReceipt;note.textContent=otpRecorded?"WhatsApp phone verified.":details.otpReceipt?"Booking confirmed. Phone verification could not be saved.":"";void load(false);
   };
   if(navigator.locks?.request)await navigator.locks.request("barberz-create-customer-booking",action);else await action();
  }catch(e){$("serviceError").textContent=e.message||"Could not confirm your booking. Try again.";}
@@ -286,7 +291,7 @@ $("details").onclick=()=>{if(draft)void showServices();else openDetails()};
 $("retry").onclick=()=>void load(true);
 $("closeDetails").onclick=()=>close("detailsDialog");
 $("checkIn").onsubmit=e=>{e.preventDefault();void create(e.currentTarget)};
-$("newVisit").onclick=()=>{if(!record||active.includes(record.status))return;renewKey(useKey());record=null;bookingDetail=null;otherBooking=null;offered="";void load(true);};
+$("newVisit").onclick=()=>{if(!record||active.includes(record.status))return;$("otpRecordNote").hidden=true;renewKey(useKey());record=null;bookingDetail=null;otherBooking=null;offered="";void load(true);};
 $("signIn").onclick=()=>showAccount("login");
 $("makeAccount").onclick=()=>showAccount("signup");
 $("closeAccount").onclick=()=>close("accountDialog");
