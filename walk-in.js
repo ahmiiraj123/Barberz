@@ -238,7 +238,7 @@ async function create(form){
  $("formError").textContent="";
  if(!n||p.replace(/\D/g,"").length<7){$("formError").textContent="Enter your name and a valid mobile number.";return}
  if(otp&&!otp.gate())return;
- draft={name:n,phone:p,owner:viewer?.id||null,otpReceipt:otp?.receipt()||null,otpExpires:otp?.expires()||0};close("detailsDialog");await showServices();
+ draft={name:n,phone:p,owner:viewer?.id||null,otpReceipt:otp?.receipt()||null,otpExpires:otp?.expires()||0,whatsappUpdates:$("whatsappUpdates").checked};close("detailsDialog");await showServices();
 }
 async function confirmDraft(ids){
  const details=draft;
@@ -260,7 +260,7 @@ async function confirmDraft(ids){
    if(!r.data?.appointment_id)throw Error("Could not confirm your ticket. Try again here.");
    revision++;record=r.data;draft=null;set(doneKey,current);failure=false;
    bookingDetail={service_ids:ids,service_summary:"Services saved"};refreshHomePointers(true);
-   $("checkIn").reset();otp?.reset();close("serviceDialog");paint();notify(true);const otpRecorded=details.otpReceipt?await window.BZWhatsAppOTP.record(otpConfig,details.otpReceipt,r.data.appointment_id,r.data.linked?null:current):false;const note=$("otpRecordNote");note.hidden=!details.otpReceipt;note.textContent=otpRecorded?"WhatsApp phone verified.":details.otpReceipt?"Booking confirmed. Phone verification could not be saved.":"";void load(false);
+   $("checkIn").reset();otp?.reset();close("serviceDialog");paint();notify(true);const otpRecorded=details.otpReceipt?await window.BZWhatsAppOTP.record(otpConfig,details.otpReceipt,r.data.appointment_id,r.data.linked?null:current,details.whatsappUpdates===true):false;const note=$("otpRecordNote");note.hidden=!details.otpReceipt;note.textContent=otpRecorded?"WhatsApp phone verified.":details.otpReceipt?"Booking confirmed. Phone verification could not be saved.":"";void load(false);
   };
   if(navigator.locks?.request)await navigator.locks.request("barberz-create-customer-booking",action);else await action();
  }catch(e){$("serviceError").textContent=e.message||"Could not confirm your booking. Try again.";}

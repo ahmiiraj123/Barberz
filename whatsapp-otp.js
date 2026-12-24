@@ -81,6 +81,7 @@ function mount(input,config){
     availability="checking";status("Checking verification availability…");
     const result=await request(config,{action:"status"},8000);
     availability=result.ok&&result.available===true?"available":"unavailable";
+    const updates=input.form?.querySelector?.("[data-wa-updates]");if(updates){const allow=availability==="available"&&result.notificationsAvailable===true;updates.hidden=!allow;const choice=updates.querySelector("input");if(choice){choice.disabled=!allow;if(!allow)choice.checked=false;}}
     status(availability==="available"?"A code will be sent to your mobile on WhatsApp.":messages.unavailable,availability==="unavailable"?"unavailable":"");
     return availability==="available";
   }
@@ -129,9 +130,9 @@ function mount(input,config){
   const ready=probe();timer=setInterval(draw,1000);
   return {ready,gate,receipt:()=>{changed();return verified&&verified.phone===phone&&verified.expires>Date.now()?verified.receipt:null},expires:()=>verified?.expires||0,unavailable:()=>availability==="unavailable",reset:()=>{version++;phone=normalize(input.value);busy=false;sent=false;verified=null;locked=false;expires=0;cooldownUntil=0;code.value="";status(availability==="unavailable"?messages.unavailable:availability==="checking"?"Checking verification availability…":"A code will be sent to your mobile on WhatsApp.")}};
 }
-async function record(config,receipt,bookingId,guestProof){
+async function record(config,receipt,bookingId,guestProof,bookingUpdates=false){
   if(!receipt||!bookingId)return false;
-  const result=await request(config,{action:"record",receipt,bookingId,guestProof:guestProof||null},9000);
+  const result=await request(config,{action:"record",receipt,bookingId,guestProof:guestProof||null,bookingUpdates:bookingUpdates===true},9000);
   return result.ok===true&&result.verified===true;
 }
 global.BZWhatsAppOTP={normalize,mount,record};

@@ -133,7 +133,14 @@ async function record(req: Request, config: Config, body: Record<string, unknown
   used.set(proof.nonce, { id, expires: proof.expires });
   const write = await call("appointments?" + where, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ phone_verified: true }) }, service, "Bearer " + service);
   if (!write.ok || !(await write.json())?.some((x: { id: string; phone_verified: boolean }) => x.id === id && x.phone_verified === true)) return unavailable();
-  return reply({ ok: true, verified: true });
+  let notifications = false;
+  if (body.bookingUpdates === true && Deno.env.get("BARBERZ_WA_NOTIFICATIONS_ENABLED") === "true") {
+    try {
+      const result = await call("rpc/bz_wa_record_consent", { method: "POST", body: JSON.stringify({ p_booking: id, p_verified_phone: proof.phone, p_raw_phone: row.customer_phone, p_nonce: proof.nonce }) }, service, "Bearer " + service);
+      notifications = result.ok && (await result.json()) === true;
+    } catch { /* do not fail confirmed bookings on notification problems */ }
+  }
+  return reply({ ok: true, verified: true, notifications });
 }
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
@@ -149,7 +156,7 @@ Deno.serve(async (req: Request) => {
     if (typeof action !== "string" || !["status", "send", "verify", "record"].includes(action)) return reply({ ok: false, code: "invalid_action" }, 400);
     const config = configuration();
     if (!config) return unavailable();
-    if (action === "status") return await ready(config) ? reply({ ok: true, available: true }) : unavailable();
+    if (action === "status") return await ready(config) ? reply({ ok: true, available: true, notificationsAvailable: Deno.env.get("BARBERZ_WA_NOTIFICATIONS_ENABLED") === "true" }) : unavailable();
     if (action === "record") return await record(req, config, body);
     const phone = normalize(body.phone);
     if (!phone) return reply({ ok: false, code: "invalid_phone" }, 400);
