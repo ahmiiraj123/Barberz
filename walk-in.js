@@ -260,7 +260,7 @@ async function confirmDraft(ids){
    if(!r.data?.appointment_id)throw Error("Could not confirm your ticket. Try again here.");
    revision++;record=r.data;draft=null;set(doneKey,current);failure=false;
    bookingDetail={service_ids:ids,service_summary:"Services saved"};refreshHomePointers(true);
-   $("checkIn").reset();close("serviceDialog");paint();notify(true);const otpRecorded=details.otpReceipt?await window.BZWhatsAppOTP.record(otpConfig,details.otpReceipt,r.data.appointment_id,r.data.linked?null:current):false;const note=$("otpRecordNote");note.hidden=!details.otpReceipt;note.textContent=otpRecorded?"WhatsApp phone verified.":details.otpReceipt?"Booking confirmed. Phone verification could not be saved.":"";void load(false);
+   $("checkIn").reset();otp?.reset();close("serviceDialog");paint();notify(true);const otpRecorded=details.otpReceipt?await window.BZWhatsAppOTP.record(otpConfig,details.otpReceipt,r.data.appointment_id,r.data.linked?null:current):false;const note=$("otpRecordNote");note.hidden=!details.otpReceipt;note.textContent=otpRecorded?"WhatsApp phone verified.":details.otpReceipt?"Booking confirmed. Phone verification could not be saved.":"";void load(false);
   };
   if(navigator.locks?.request)await navigator.locks.request("barberz-create-customer-booking",action);else await action();
  }catch(e){$("serviceError").textContent=e.message||"Could not confirm your booking. Try again.";}

@@ -114,7 +114,7 @@ function mount(input,config){
     }
     if(result.code==="unavailable"){availability="unavailable";status(messages.unavailable,"unavailable");return}
     if(result.code==="expired"){sent=false;expires=Date.now()}
-    if(result.code==="too_many_attempts"){locked=true;sent=false;expires=Date.now()}
+    if(result.code==="too_many_attempts"){locked=true;sent=false;expires=Date.now();cooldownUntil=Math.max(cooldownUntil,Date.now()+Math.min(3600,Math.max(1,Number(result.retryAfter)||300))*1000)}
     const hint=result.code==="wrong_code"&&Number.isInteger(result.attemptsLeft)?" "+result.attemptsLeft+" attempts left.":"";
     status((messages[result.code]||messages.wrong_code)+hint,"error");
   };
@@ -127,7 +127,7 @@ function mount(input,config){
     panel.scrollIntoView({block:"nearest",behavior:"smooth"});if(!phone)input.focus();return false;
   }
   const ready=probe();timer=setInterval(draw,1000);
-  return {ready,gate,receipt:()=>{changed();return verified&&verified.phone===phone&&verified.expires>Date.now()?verified.receipt:null},expires:()=>verified?.expires||0,unavailable:()=>availability==="unavailable"};
+  return {ready,gate,receipt:()=>{changed();return verified&&verified.phone===phone&&verified.expires>Date.now()?verified.receipt:null},expires:()=>verified?.expires||0,unavailable:()=>availability==="unavailable",reset:()=>{version++;phone=normalize(input.value);busy=false;sent=false;verified=null;locked=false;expires=0;cooldownUntil=0;code.value="";status(availability==="unavailable"?messages.unavailable:availability==="checking"?"Checking verification availability…":"A code will be sent to your mobile on WhatsApp.")}};
 }
 async function record(config,receipt,bookingId,guestProof){
   if(!receipt||!bookingId)return false;
