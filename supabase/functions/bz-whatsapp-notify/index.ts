@@ -13,9 +13,10 @@ Deno.serve(async(req:Request)=>{
  const token=req.headers.get('x-bz-wa-job-token')||'';
  if(expected.length<32||!equal(token,expected))return answer(401,{ok:false});
  if(Deno.env.get('BARBERZ_WA_NOTIFICATIONS_ENABLED')!=='true'||key.length<32||!root||!service||!validBase())return answer(503,{ok:false,code:'disabled'});
- try{const r=await fetch(base+'/health',{signal:AbortSignal.timeout(7000),redirect:'error'});const j=await r.json();if(!r.ok||j.ok!==true||j.service!=='openwa-otp'||j.whatsappReady!==true)return answer(503,{ok:false,code:'sender_unavailable'});}catch{return answer(503,{ok:false,code:'sender_unavailable'});}
- let jobs:{eventId:string,event:string,phone:string,ticket:number}[];
- try{jobs=await rpc('bz_wa_claim',{p_limit:3});if(!Array.isArray(jobs))return answer(503,{ok:false});}catch{return answer(503,{ok:false});}
+ let tracking=false;
+ try{const r=await fetch(base+'/health',{signal:AbortSignal.timeout(7000),redirect:'error'});const j=await r.json();if(!r.ok||j.ok!==true||j.service!=='openwa-otp'||j.whatsappReady!==true)return answer(503,{ok:false,code:'sender_unavailable'});tracking=j.barberzTrackingVersion===1;}catch{return answer(503,{ok:false,code:'sender_unavailable'});}
+ let jobs:{eventId:string,event:string,phone:string,ticket:number,trackingToken?:string}[];
+ try{jobs=await rpc(tracking?'bz_wa_claim_with_tracking':'bz_wa_claim',{p_limit:3});if(!Array.isArray(jobs))return answer(503,{ok:false});}catch{return answer(503,{ok:false});}
  let accepted=0;
  for(const job of jobs){let result='uncertain';try{const r=await fetch(base+'/api/v1/apps/barberz/booking-event',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','x-barberz-notification-key':key},body:JSON.stringify(job),signal:AbortSignal.timeout(9000)});const j=await r.json();if(r.ok&&j.ok===true){result='accepted';accepted++;}else if([400,401,403,404,429,503].includes(r.status))result='rejected';}catch{/* ambiguous: never retry automatically */}try{await rpc('bz_wa_finish',{p_id:job.eventId,p_result:result});}catch{/* claim persists; do not re-send */}}
  return answer(200,{ok:true,claimed:jobs.length,accepted});
