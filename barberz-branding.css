@@ -147,3 +147,23 @@ html body #studioServices{scroll-margin-top:90px}
 @media(max-width:600px){html body .bz-home-menu-panel{width:max-content!important;min-width:0!important;max-width:calc(100vw - 30px)!important}}
 @media(prefers-reduced-motion:reduce){html body .bz-spinner,html body .bz-skeleton i,html body .ticket[aria-busy=true] #badge::before{animation:none!important}}
 }
+
+/* 20261225: unified restrained barbershop visual system, screen only. */
+@media screen{
+html:root,html:root body,html:root body:is(.bz-studio-home,.bz-front-selected,.bz-customer-refresh){background:#101714!important;--bg:#101714;--panel:#19241f;--ink:#f4f6f1;--muted:#b3c1b7;--line:#35473d;--lime:#a8e2b8;--studio-paper:#101714;--studio-ink:#f4f6f1;--studio-muted:#b3c1b7;--studio-line:#35473d;--studio-blue:#a8e2b8;--front-bg:#101714;--front-ink:#f4f6f1;--front-line:#35473d;color:#f4f6f1!important}
+html body :is(.panel,.stat,.chair,.service,.ticket,.studio-section,.studio-chair-entry,.queue-row,.history-card,.pf-card,.card,.box,.modal,dialog,.sheet,.walk-service-option,.check-service,.client-block,.notice,.barberz-staff-header){background:#19241f!important;border-color:#35473d!important;box-shadow:none!important;color:#f4f6f1!important}
+html body :is(.btn-dark,.btn-lime,.studio-primary,.dark,.lime){background:#a8e2b8!important;color:#10291a!important;border:1px solid #a8e2b8!important;text-shadow:none!important;box-shadow:none!important;animation:none!important}
+html body :is(.btn-light,.light,.button.secondary,.nav,.nav button,.side-link,.studio-small,.studio-filter button,.settings-links a,.queue-badge,.xbtn){background:#23332a!important;color:#e7f1e8!important;border-color:#405449!important}
+html body :is(input:not([type=checkbox]):not([type=radio]),select,textarea){background:#101b15!important;border-color:#496052!important;color:#f4f6f1!important}
+html body :is(.studio-hero,.customer-hero,.hero,.pf-stage){background:#20382b!important;border-color:#405449!important;box-shadow:none!important}
+html body :is(.muted,.sub,.eyebrow,.chair-meta,.footer,small){color:#b3c1b7}
+html body :is(button,a,input,select,textarea,summary):focus-visible{outline-color:#a8e2b8!important}
+html body :is(.panel,.stat,.chair,.ticket){animation:none}
+html body nav.sq-bottom{background:#17231c!important;border-color:#35473d!important}
+html body nav.sq-bottom a{color:#b3c1b7!important}
+html body nav.sq-bottom a[aria-current=page]{color:#a8e2b8!important;background:#2a4032!important}
+html body :is(.logo,.barberz-staff-logo):not(.has-custom-brand-logo){background:#a8e2b8!important;color:#10291a!important;box-shadow:none!important}
+html body :is(.nav button.active,.side-link.active,.studio-filter button[aria-pressed=true]){background:#304b39!important;color:#d2f5dc!important}
+html body :is(.btn,.button){border-radius:12px}
+html body :is(.section-title,.pagehead){gap:12px}
+}
