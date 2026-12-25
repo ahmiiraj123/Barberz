@@ -22,7 +22,7 @@ dialog{width:min(92vw,430px);padding:20px;border:1px solid #d3e0d6;border-radius
 @media(max-width:520px){#paymentRows li{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#paymentRows li button{grid-column:1/-1;justify-self:start}.card{padding:13px}}
 </style>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script defer src="barberz-countup.js?v=20261222d"></script><link rel="stylesheet" href="barberz-branding.css?v=20261225-studio-final"></head><body><div id="bz-page-loading" aria-hidden="true"><i></i><i></i><i></i></div>
+<script defer src="barberz-countup.js?v=20261222d"></script><link rel="stylesheet" href="barberz-branding.css?v=20261225-warm-v1"></head><body><div id="bz-page-loading" aria-hidden="true"><i></i><i></i><i></i></div>
 <header class="barberz-staff-header"><div class="barberz-staff-brand"><div class="barberz-staff-logo" aria-hidden="true">B.</div><div><div class="barberz-staff-name">barberz<span>.</span></div><div class="barberz-staff-caption">Private shop management</div></div></div><div class="barberz-staff-actions"><a class="barberz-staff-action" href="settings.html#reportsPanel">Settings</a><a class="barberz-staff-action" href="admin.html">Admin</a></div></header>
 <main>
 <section class="hero"><p class="kicker">SHOP MANAGEMENT / OWNER REPORT</p><h1>Daily cash-up</h1><p>What you received, how it was paid, and what’s still due.</p></section>
@@ -116,4 +116,4 @@ el('today').onclick=()=>void load(null,0);el('prev').onclick=()=>void load(repor
 db.auth.onAuthStateChange((event,session)=>{if(ownerId&&session?.user?.id!==ownerId)gate('Sign in with the shop owner account to open cash-up.');});
 (window.BarberzPageLoading?.initial(boot)??boot());
 },{once:true});
-</script></body></html>
+</script><nav class="warm-staff-nav warm-staff-static" aria-label="Staff navigation"><a href="admin.html#dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-7 9 7v10h-6v-7H9v7H3z"/></svg>Dashboard</a><a href="admin.html#bookings"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v5M16 3v5"/></svg>Bookings</a><a href="stats.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V12h4v8M10 20V7h4v13M16 20V3h4v17"/></svg>Insights</a><a href="admin.html#more" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>More</a></nav></body></html>
