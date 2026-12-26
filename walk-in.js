@@ -6,7 +6,7 @@ if(!window.supabase){$("retry").hidden=false;$("retry").onclick=()=>location.rel
 function deadline(p,ms=12000){let timer;return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Connection timed out. Please retry.")),ms)})]).finally(()=>clearTimeout(timer))}
 const db=window.supabase.createClient(root,anon);
 const otpConfig={url:root,key:anon,db};
-const otp=window.BZWhatsAppOTP?.mount($("phone"),otpConfig);
+let otp=null,accountIdentity=null;
 window.BZBookingPush?.setPermissionClient(db);
 const sessionKey="bz-walkin-key-v1", doneKey="bz-walkin-submitted-v1", intentKey="bz-walkin-link-v1";
 const valid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -71,7 +71,12 @@ function paint(){window.BZPresence?.customer(db,$('presenceSlot'),record&&active
   $("makeAccount").hidden=Boolean(viewer);
  }
 }
-function openDetails(){if(ready&&!failure&&!record&&!otherBooking&&!$("detailsDialog").open)$("detailsDialog").showModal()}
+function openDetails(){if(!ready||failure||record||otherBooking||$("detailsDialog").open)return;
+ if(viewer&&!accountIdentity?.verified_phone){location.assign("profile.html?return=walk-in");return}
+ if(viewer){$("phone").value="+"+accountIdentity.verified_phone;$("phone").readOnly=true;document.querySelector(".bz-otp")?.setAttribute("hidden","");const updates=document.querySelector("[data-wa-updates]");updates.hidden=false;$("whatsappUpdates").disabled=false;}
+ else{$("phone").readOnly=false;if(!otp)otp=window.BZWhatsAppOTP?.mount($("phone"),otpConfig);document.querySelector(".bz-otp")?.removeAttribute("hidden");}
+ $("detailsDialog").showModal();
+}
 function refreshHomePointers(mark){
  if(!record)return;
  if(record.linked){if(active.includes(record.status))set(reminderKey,record.appointment_id);}
@@ -123,13 +128,14 @@ async function showServices(){
  if((!draft&&!canChoose())||$("serviceDialog").open)return;
  const run=++serviceRevision,id=record?.appointment_id||null;
  $("serviceTicket").textContent=draft?"Check-in "+prepared()+" · Confirm services to join the shop queue.":"Booking "+ticket(record.ticket_number)+" · Add services to this ticket.";
- const otpNote=$("otpServiceNote");otpNote.hidden=!draft;otpNote.textContent=draft?(draft.otpReceipt?"WhatsApp phone verified.":"Verification unavailable. You can continue with your booking."):"";
+ const otpNote=$("otpServiceNote");otpNote.hidden=!draft;otpNote.textContent=draft?((draft.otpReceipt||draft.linkedPhone)?"WhatsApp phone verified.":"Verification unavailable. You can continue with your booking."):"";
  $("serviceError").textContent="Loading services…";
  $("saveServices").disabled=true;
  const list=$("serviceOptions");list.replaceChildren(Object.assign(document.createElement("legend"),{textContent:"Available services"}));
  $("serviceDialog").showModal();
  try{
   const sid=await shop();
+  $("walkCouponWrap").hidden=!draft;$("walkCoupon").value="";$("walkCouponNote").textContent="";
   const chair=$("walkinChair");
   chair.closest("label").hidden=!draft;$("walkInBreakChoice").hidden=true;
   if(!walkInBreakPicker)walkInBreakPicker=window.BZBreakChoice.controls(chair,$("chairNote"),$("walkInBreakChoice"),$("walkInWaitThroughBreak"));
@@ -157,6 +163,8 @@ async function showServices(){
   $("serviceError").textContent=r.data?.length?"":"No services are available online. Ask a member of staff.";
  }catch{if(run===serviceRevision)$("serviceError").textContent="Could not load services. Close this window and try again.";}
 }
+$("walkCouponApply").onclick=async()=>{const code=$("walkCoupon").value.trim().toUpperCase(),ids=new FormData($("serviceForm")).getAll("services"),note=$("walkCouponNote");if(!code||!ids.length){note.textContent="Choose services and enter a coupon.";return}try{const r=await db.rpc("bz_coupon_quote",{p_shop:await shop(),p_code:code,p_services:ids});if(r.error)throw r.error;note.textContent="Discount £"+(r.data.discount/100).toFixed(2)+" · Total £"+(r.data.total/100).toFixed(2);}catch(e){note.textContent=e.message||"Coupon unavailable."}};
+$("serviceForm").addEventListener("input",()=>{$("walkCouponNote").textContent=""});
 $("serviceForm").onsubmit=async e=>{
  e.preventDefault();
  if(servicesBusy||(!draft&&!canChoose()))return;
@@ -188,7 +196,8 @@ async function load(initial=false){
  try{
   const s=await deadline(db.auth.getSession());if(s.error)throw s.error;
   if(run!==revision)return;
-  viewer=s.data.session?.user||null;
+  viewer=s.data.session?.user||null;accountIdentity=null;
+  if(viewer){const account=await deadline(db.rpc("bz_account_state"));if(account.error)throw account.error;if(run!==revision)return;accountIdentity=account.data;if(accountIdentity?.staff){location.replace("admin.html");return;}}
   window.BZBookingPush?.arrangeAccount(db,viewer?.id);
   const r=await deadline(db.rpc("bz_walkin_status",{p_checkin_key:requestKey}));
   if(r.error)throw r.error;if(run!==revision)return;
@@ -212,16 +221,10 @@ async function load(initial=false){
   paint();
   if(record&&viewer&&!record.linked&&get(intentKey)===key)await linkBooking();
   else if(!record&&!draft&&(initial||stale||firstFlow)){
-   if(viewer){
-    try{
-     const self=viewer.id;
-     const profile=await db.from("customer_profiles").select("full_name,phone").eq("user_id",self).maybeSingle();
-     if(run!==revision)return;
-     const n=profile.data?.full_name?.trim(),p=profile.data?.phone?.trim();
-     if(!profile.error&&n&&p?.replace(/\D/g,"").length>=7){
-      firstFlow=false;const available=otp?await otp.ready:false;if(run!==revision)return;if(available){$("name").value=n;$("phone").value=p;$("phone").dispatchEvent(new Event("input"));openDetails();return}draft={name:n,phone:p,owner:self,otpReceipt:null};void showServices();return;
-     }
-    }catch{}
+   if(viewer&&accountIdentity?.verified_phone){
+    const profile=await db.from("customer_profiles").select("full_name").eq("user_id",viewer.id).maybeSingle();
+    if(run!==revision)return;
+    $("name").value=profile.data?.full_name||viewer.user_metadata?.full_name||"";
    }
    if(run===revision){firstFlow=false;openDetails()}
   }
@@ -237,8 +240,9 @@ async function create(form){
  const n=$("name").value.trim(),p=$("phone").value.trim();
  $("formError").textContent="";
  if(!n||p.replace(/\D/g,"").length<7){$("formError").textContent="Enter your name and a valid mobile number.";return}
- if(otp&&!otp.gate())return;
- draft={name:n,phone:p,owner:viewer?.id||null,otpReceipt:otp?.receipt()||null,otpExpires:otp?.expires()||0,whatsappUpdates:$("whatsappUpdates").checked};close("detailsDialog");await showServices();
+ if(viewer&&!accountIdentity?.verified_phone){location.assign("profile.html?return=walk-in");return}
+ if(!viewer&&otp&&!otp.gate())return;
+ draft={name:n,phone:p,owner:viewer?.id||null,linkedPhone:!!(viewer&&accountIdentity?.verified_phone),otpReceipt:viewer?null:(otp?.receipt()||null),otpExpires:otp?.expires()||0,whatsappUpdates:$("whatsappUpdates").checked};close("detailsDialog");await showServices();
 }
 async function confirmDraft(ids){
  const details=draft;
@@ -253,14 +257,14 @@ async function confirmDraft(ids){
    if(await findOther()){draft=null;close("serviceDialog");goToActive();return}
    const current=useKey();
    const choice=await walkInBreakPicker.resolve(db);
-   const r=await db.rpc("bz_walkin_with_break_choice",{p_checkin:current,p_name:details.name,p_phone:details.phone,p_services:ids,p_chair:choice.chair,p_staff:choice.staff,p_wait:choice.wait});
+   const r=await db.rpc("bz_walkin_with_coupon",{p_checkin:current,p_name:details.name,p_phone:details.phone,p_services:ids,p_chair:choice.chair,p_staff:choice.staff,p_wait:choice.wait,p_coupon:$("walkCoupon").value.trim()||null});
    if(r.error){if(r.error.code==="PBA01"&&await findOther()){draft=null;close("serviceDialog");goToActive();return}
     throw r.error;
    }
    if(!r.data?.appointment_id)throw Error("Could not confirm your ticket. Try again here.");
    revision++;record=r.data;draft=null;set(doneKey,current);failure=false;
    bookingDetail={service_ids:ids,service_summary:"Services saved"};refreshHomePointers(true);
-   $("checkIn").reset();otp?.reset();close("serviceDialog");paint();notify(true);const otpRecorded=details.otpReceipt?await window.BZWhatsAppOTP.record(otpConfig,details.otpReceipt,r.data.appointment_id,r.data.linked?null:current,details.whatsappUpdates===true):false;const note=$("otpRecordNote");note.hidden=!details.otpReceipt;note.textContent=otpRecorded?"WhatsApp phone verified.":details.otpReceipt?"Booking confirmed. Phone verification could not be saved.":"";void load(false);
+   $("checkIn").reset();otp?.reset();close("serviceDialog");paint();notify(true);const otpRecorded=details.otpReceipt?await window.BZWhatsAppOTP.record(otpConfig,details.otpReceipt,r.data.appointment_id,r.data.linked?null:current,details.whatsappUpdates===true):false;if(details.linkedPhone&&details.whatsappUpdates)await db.rpc("bz_linked_booking_updates",{p_booking:r.data.appointment_id});const note=$("otpRecordNote");note.hidden=!details.otpReceipt&&!details.linkedPhone;note.textContent=(otpRecorded||details.linkedPhone)?"WhatsApp phone verified.":details.otpReceipt?"Booking confirmed. Phone verification could not be saved.":"";void load(false);
   };
   if(navigator.locks?.request)await navigator.locks.request("barberz-create-customer-booking",action);else await action();
  }catch(e){$("serviceError").textContent=e.message||"Could not confirm your booking. Try again.";}
@@ -268,6 +272,7 @@ async function confirmDraft(ids){
 }
 async function linkBooking(){
  if(linkBusy||!viewer)return;
+ const a=await db.rpc("bz_account_state");if(a.error){$("linkMessage").textContent="Could not verify account role.";return;}if(a.data?.staff){location.replace("admin.html");return;}
  if(record?.linked){set(intentKey,null);return;}
  linkBusy=true;$("linkMessage").textContent="Linking your booking…";
  try{
@@ -300,7 +305,7 @@ $("accountForm").onsubmit=async e=>{
  $("accountSubmit").disabled=true;$("accountMessage").textContent="";set(intentKey,useKey());
  try{
   const email=$("email").value.trim(),password=$("password").value;
-  const r=mode==="signup"?await db.auth.signUp({email,password,options:{emailRedirectTo:new URL("walk-in.html",location.href).href}}):await db.auth.signInWithPassword({email,password});
+  const r=mode==="signup"?await db.auth.signUp({email,password,options:{emailRedirectTo:new URL("walk-in.html",location.href).href,data:{barberz_customer_signup:"yes"}}}):await db.auth.signInWithPassword({email,password});
   if(r.error)throw r.error;
   $("password").value="";
   if(!r.data.session){$("accountMessage").textContent="Check your email, then open the confirmation link on this device.";return}

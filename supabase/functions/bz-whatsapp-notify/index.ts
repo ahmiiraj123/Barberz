@@ -12,6 +12,9 @@ Deno.serve(async(req:Request)=>{
  if(req.method!=='POST')return answer(405,{ok:false});
  const token=req.headers.get('x-bz-wa-job-token')||'';
  if(expected.length<32||!equal(token,expected))return answer(401,{ok:false});
+ // Run campaign delivery from the existing authenticated cron only when jobs exist.
+ const campaignWork=(async()=>{try{if(await rpc('bz_campaign_pending',{})){await fetch(root+'/functions/v1/bz-engagement',{method:'POST',headers:{'Content-Type':'application/json','x-barberz-job-token':expected},body:JSON.stringify({action:'work'}),signal:AbortSignal.timeout(90000),redirect:'error'});}}catch{/* independent queue */}})();
+ const runtime=(globalThis as any).EdgeRuntime;if(runtime?.waitUntil)runtime.waitUntil(campaignWork);else await campaignWork;
  if(Deno.env.get('BARBERZ_WA_NOTIFICATIONS_ENABLED')!=='true'||key.length<32||!root||!service||!validBase())return answer(503,{ok:false,code:'disabled'});
  let tracking=false;
  try{const r=await fetch(base+'/health',{signal:AbortSignal.timeout(7000),redirect:'error'});const j=await r.json();if(!r.ok||j.ok!==true||j.service!=='openwa-otp'||j.whatsappReady!==true)return answer(503,{ok:false,code:'sender_unavailable'});tracking=j.barberzTrackingVersion===1;}catch{return answer(503,{ok:false,code:'sender_unavailable'});}
@@ -21,3 +24,4 @@ Deno.serve(async(req:Request)=>{
  for(const job of jobs){let result='uncertain';try{const r=await fetch(base+'/api/v1/apps/barberz/booking-event',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','x-barberz-notification-key':key},body:JSON.stringify(job),signal:AbortSignal.timeout(9000)});const j=await r.json();if(r.ok&&j.ok===true){result='accepted';accepted++;}else if([400,401,403,404,429,503].includes(r.status))result='rejected';}catch{/* ambiguous: never retry automatically */}try{await rpc('bz_wa_finish',{p_id:job.eventId,p_result:result});}catch{/* claim persists; do not re-send */}}
  return answer(200,{ok:true,claimed:jobs.length,accepted});
 });
+

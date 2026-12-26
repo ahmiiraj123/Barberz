@@ -253,3 +253,11 @@ body :is(.footer,.warm-home .footer){display:none}
 body .walk-in .mark,body .frame .mark{background:#d99a26;color:#1c1a17}
 body .warm-state.off{color:#766e63}
 }
+@media screen {
+.warm-phone-card{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:13px;background:#fff7e8;border:1px solid #e5cda4;border-radius:12px}
+.warm-phone-card>div{flex:1;min-width:145px}.warm-phone-card strong,.warm-phone-card small{display:block}.warm-phone-card small{font-size:11px;margin-top:4px}
+.warm-phone-card button{flex-shrink:0;font-size:12px}.warm-account-settings{display:grid;gap:10px;padding:15px}.warm-account-settings h3{margin:0}.warm-account-settings p{margin:4px 0}.warm-account-settings hr{border:0;border-top:1px solid var(--bz-border);width:100%}
+.warm-verified{display:inline-flex;align-items:center;gap:4px;color:#157349;font-size:12px;font-weight:750}.warm-verified:before{content:'✓';font-weight:800}
+.warm-social-signin{border-top:1px solid var(--bz-border);padding-top:12px;margin-top:15px;display:grid;gap:8px}.warm-social-signin>span{font-size:12px;color:var(--bz-muted);text-align:center}.warm-social-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.warm-social-row button{white-space:normal}
+#bzPhoneAuth{display:grid;gap:10px}#bzPhoneAuth p{margin:0}.warm-inline-field{display:flex;align-items:center;gap:8px}.warm-inline-field input{flex:1;width:100%}.warm-coupon-field{margin-top:18px;border-top:1px solid var(--bz-border);padding-top:12px}.warm-coupon-field label{display:block;font-size:12px;font-weight:700;margin-bottom:6px}.warm-coupon-field p{font-size:12px;color:#725017;margin:6px 0 0}
+}
